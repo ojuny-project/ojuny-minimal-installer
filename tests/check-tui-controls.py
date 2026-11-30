@@ -33,6 +33,8 @@ class FakeWindow:
         self.grid = [[" "] * self.width for _ in range(self.height)]
 
     def addnstr(self, row, column, text, maximum, attr=0):
+        if not isinstance(text, (str, bytes)):
+            raise TypeError("expect bytes or str, got {}".format(type(text).__name__))
         for offset, character in enumerate(str(text)[:maximum]):
             if row < self.height and column + offset < self.width:
                 self.grid[row][column + offset] = character

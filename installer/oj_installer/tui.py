@@ -117,7 +117,7 @@ class App:
             self.put(row, column, self.field_text(field), curses.A_REVERSE if focused else 0)
             return
         text = editing["buffer"]
-        shown = "*" * len(text) if field.secret else text
+        shown = "*" * len(text) if field.secret else "".join(text)
         room = max(1, width - column - 1)
         start = 0
         if len(shown) >= room:
