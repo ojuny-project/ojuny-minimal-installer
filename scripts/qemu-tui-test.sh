@@ -52,8 +52,9 @@ qemu_pid=$!
 found=0
 deadline=$((SECONDS + TUI_TIMEOUT))
 while ((SECONDS < deadline)); do
-  if grep -q "Ojuny installer" "$SERIAL_LOG" 2>/dev/null &&
-    grep -q "ojuny-minimal-template, embedded" "$SERIAL_LOG" 2>/dev/null; then
+  if grep -q "Welcome" "$SERIAL_LOG" 2>/dev/null &&
+    grep -q "ojuny-minimal-template, embedded" "$SERIAL_LOG" 2>/dev/null &&
+    grep -q "press enter to continue" "$SERIAL_LOG" 2>/dev/null; then
     found=1
     break
   fi
@@ -67,7 +68,7 @@ wait "$qemu_pid" 2>/dev/null || true
 set -e
 
 if ((!found)); then
-  echo "the attended UI did not reach its Welcome screen" >&2
+  echo "the attended UI did not draw its Welcome screen" >&2
   tail -n 60 "$SERIAL_LOG" >&2
   exit 1
 fi

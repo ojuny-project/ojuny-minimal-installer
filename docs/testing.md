@@ -50,8 +50,8 @@ scripts/qemu-tui-test.sh
 
 The script builds `packages.ojuny-minimal-iso-tui-test`, which is the regular
 ISO with `console=ttyS0` added and the installer service unchanged. It boots
-the fixture headless and waits for the Welcome frame on the serial log. This is
-the check that covers the attended path; the scripted install does not.
+the fixture headless and waits for the Welcome screen on the serial log. This
+is the check that covers the attended path; the scripted install does not.
 
 Set `ISO=/path/to.iso` to reuse a built image and `TUI_TIMEOUT` to change the
 limit.
