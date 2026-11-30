@@ -39,6 +39,15 @@
           ./nixos/test.nix
         ];
       };
+
+      tuiTestIso = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = { inherit inputs; };
+        modules = [
+          ./nixos/iso.nix
+          ./nixos/tui-test.nix
+        ];
+      };
     in
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = [ system ];
@@ -54,6 +63,7 @@
             ojuny-install = installer;
             ojuny-minimal-iso = iso.config.system.build.isoImage;
             ojuny-minimal-iso-test = testIso.config.system.build.isoImage;
+            ojuny-minimal-iso-tui-test = tuiTestIso.config.system.build.isoImage;
           };
 
           apps.install = {
@@ -134,6 +144,26 @@
                   touch $out
                 '';
 
+            live-paths =
+              pkgs.runCommand "check-live-paths"
+                {
+                  nativeBuildInputs = [ python ];
+                }
+                ''
+                  ${python}/bin/python3 ${./tests/check-live-paths.py} --root ${./.}
+                  touch $out
+                '';
+
+            tui-wiring =
+              pkgs.runCommand "check-tui-wiring"
+                {
+                  nativeBuildInputs = [ python ];
+                }
+                ''
+                  PYTHONPATH=${./installer} ${python}/bin/python3 ${./tests/check-tui-wiring.py}
+                  touch $out
+                '';
+
             flake-structure =
               pkgs.runCommand "check-flake-structure"
                 {
@@ -184,6 +214,8 @@
               echo ${self.checks.${system}.python} >/dev/null
               echo ${self.checks.${system}.installer-help} >/dev/null
               echo ${self.checks.${system}.fixed-paths} >/dev/null
+              echo ${self.checks.${system}.live-paths} >/dev/null
+              echo ${self.checks.${system}.tui-wiring} >/dev/null
               echo ${self.checks.${system}.flake-structure} >/dev/null
               echo ${self.checks.${system}.layout-plan} >/dev/null
               echo ${self.checks.${system}.settings} >/dev/null

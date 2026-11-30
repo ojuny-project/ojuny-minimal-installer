@@ -3,6 +3,7 @@
 import argparse
 import curses
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -95,7 +96,11 @@ def drop_to_shell():
         curses.endwin()
     except curses.error:
         pass
-    os.execv("/bin/bash", ["/bin/bash", "-i"])
+    shell = shutil.which("bash") or shutil.which("sh")
+    if shell is None:
+        print("no shell found on PATH; cannot start the root shell", file=sys.stderr)
+        raise SystemExit(1)
+    os.execv(shell, [shell, "-i"])
 
 
 def final_action(action):
@@ -161,8 +166,11 @@ def interface(app, settings):
 
 
 def run_ui(settings):
+    def start(stdscr):
+        return interface(tui.App(stdscr), settings)
+
     try:
-        result = curses.wrapper(interface, settings)
+        result = curses.wrapper(start)
     except KeyboardInterrupt:
         result = "shell"
     except Exception as error:  # curses setup failures must not kill the console

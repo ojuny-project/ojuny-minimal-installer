@@ -12,6 +12,8 @@ nix flake check
 | `python` | Every installer module parses |
 | `installer-help` | The `ojuny-install` wrapper starts and imports every module |
 | `fixed-paths` | No template-relative path outside `flake_structure.py` |
+| `live-paths` | No installer module execs a fixed `/bin` or `/usr/bin` path |
+| `tui-wiring` | `run_ui` hands `tui.App` to every screen and reaches the shell fallback |
 | `flake-structure` | The vendored contract parser matches the template input |
 | `layout-plan` | The sector planner handles both modes, both firmwares, every swap choice and 4k sectors |
 | `settings` | Validation and JSON round-trip |
@@ -39,6 +41,20 @@ OVMF NVRAM and waits for a login prompt.
 
 Set `ISO=/path/to.iso` to reuse a built image, `INSTALL_TIMEOUT` and
 `BOOT_TIMEOUT` to change the limits.
+
+## Attended UI smoke test in QEMU
+
+```sh
+scripts/qemu-tui-test.sh
+```
+
+The script builds `packages.ojuny-minimal-iso-tui-test`, which is the regular
+ISO with `console=ttyS0` added and the installer service unchanged. It boots
+the fixture headless and waits for the Welcome frame on the serial log. This is
+the check that covers the attended path; the scripted install does not.
+
+Set `ISO=/path/to.iso` to reuse a built image and `TUI_TIMEOUT` to change the
+limit.
 
 ## Attended checklist
 

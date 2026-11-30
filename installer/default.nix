@@ -2,6 +2,7 @@
   writeShellApplication,
   python3,
   ncurses,
+  bashInteractive,
   btrfs-progs,
   cryptsetup,
   curl,
@@ -26,6 +27,7 @@ writeShellApplication {
   name = "ojuny-install";
 
   runtimeInputs = [
+    bashInteractive
     btrfs-progs
     cryptsetup
     curl
