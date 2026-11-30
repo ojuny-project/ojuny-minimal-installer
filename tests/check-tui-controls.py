@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Drive the TUI controls with scripted keys on a fake terminal."""
+
+import curses
+import sys
+
+from oj_installer import preflight, screens, settings as settings_module, tui
+
+FAILURES = []
+
+
+def check(name, condition, detail=""):
+    if not condition:
+        FAILURES.append("{}: {}".format(name, detail or "failed"))
+
+
+class FakeWindow:
+    def __init__(self, height=24, width=80):
+        self.height = height
+        self.width = width
+        self.grid = [[" "] * width for _ in range(height)]
+        self.keys = []
+        self.cursor = (0, 0)
+        self.timeout_value = None
+
+    def keypad(self, flag):
+        pass
+
+    def getmaxyx(self):
+        return self.height, self.width
+
+    def erase(self):
+        self.grid = [[" "] * self.width for _ in range(self.height)]
+
+    def addnstr(self, row, column, text, maximum, attr=0):
+        for offset, character in enumerate(str(text)[:maximum]):
+            if row < self.height and column + offset < self.width:
+                self.grid[row][column + offset] = character
+
+    def refresh(self):
+        pass
+
+    def move(self, row, column):
+        self.cursor = (row, column)
+
+    def getch(self):
+        return self.keys.pop(0)
+
+    def get_wch(self):
+        return self.keys.pop(0)
+
+    def timeout(self, value):
+        self.timeout_value = value
+
+    def line(self, row):
+        return "".join(self.grid[row])
+
+
+def app_with(keys):
+    window = FakeWindow()
+    window.keys = list(keys)
+    return tui.App(window), window
+
+
+def text_fields():
+    state = {"text": "", "choice": "b", "flag": False}
+    fields = [
+        tui.Field("text", "Text", "text", lambda: state["text"],
+                  lambda value: state.__setitem__("text", value)),
+        tui.Field("choice", "Choice", "choice", lambda: state["choice"],
+                  lambda value: state.__setitem__("choice", value), ["a", "b", "c"]),
+        tui.Field("flag", "Flag", "bool", lambda: state["flag"],
+                  lambda value: state.__setitem__("flag", value)),
+        tui.Field("info", "Info", "info", lambda: "read only"),
+    ]
+    return fields, state
+
+
+def to_continue(focus, fields):
+    return [curses.KEY_DOWN] * (len(fields) + 1 - focus) + [curses.KEY_ENTER]
+
+
+def check_text_field():
+    fields, state = text_fields()
+    keys = [curses.KEY_ENTER, "h", "e", "l", "l", "o", "\n"]
+    keys += to_continue(0, fields)
+    app, window = app_with(keys)
+    result = app.run_screen("Text", fields)
+    check("text accepts typed characters", state["text"] == "hello", state["text"])
+    check("text is visible on its row", "hello" in window.line(5), window.line(5))
+    check("text is not drawn on the footer row", "hello" not in window.line(window.height - 1),
+          window.line(window.height - 1))
+    check("continue returns next", result == "next", result)
+
+
+def check_choice():
+    fields, state = text_fields()
+    keys = [curses.KEY_DOWN, curses.KEY_ENTER, curses.KEY_DOWN, "\n"]
+    keys += to_continue(1, fields)
+    app, window = app_with(keys)
+    result = app.run_screen("Choice", fields)
+    check("choice opens and selects", state["choice"] == "c", state["choice"])
+    check("choice value is visible", window.line(6).rstrip().endswith("c"), window.line(6))
+    check("choice continue returns next", result == "next", result)
+
+
+def check_checkbox():
+    fields, state = text_fields()
+    keys = [curses.KEY_DOWN, curses.KEY_DOWN, ord(" ")]
+    keys += to_continue(2, fields)
+    app, window = app_with(keys)
+    result = app.run_screen("Flag", fields)
+    check("space toggles a checkbox", state["flag"] is True, state["flag"])
+    check("checkbox renders checked", "[x] yes" in window.line(7), window.line(7))
+    check("checkbox continue returns next", result == "next", result)
+
+
+def check_timezone_filter():
+    zones = ["Africa/Cairo", "Asia/Tokyo", "Europe/Berlin", "Europe/Oslo",
+             "America/New_York", "Australia/Sydney", "Pacific/Auckland",
+             "Europe/Paris", "Europe/Rome", "Europe/Madrid", "Europe/Lisbon",
+             "Europe/Vienna", "Europe/Prague"]
+    state = {"zone": "UTC"}
+    fields = [
+        tui.Field("timezone", "Timezone", "choice", lambda: state["zone"],
+                  lambda value: state.__setitem__("zone", value), zones),
+    ]
+    keys = [curses.KEY_ENTER, "b", "e", "r", "\n",
+            curses.KEY_DOWN, curses.KEY_DOWN, curses.KEY_ENTER]
+    app, window = app_with(keys)
+    result = app.run_screen("System", fields, error="pick a zone", error_field="timezone")
+    check("timezone filter selects a zone", state["zone"] == "Europe/Berlin", state["zone"])
+    check("timezone continue returns next", result == "next", result)
+
+
+def check_buttons():
+    fields, state = text_fields()
+    app, window = app_with([curses.KEY_DOWN] * 4 + [curses.KEY_ENTER])
+    check("back button returns back", app.run_screen("Text", fields) == "back")
+    app, window = app_with([curses.KEY_DOWN] * 6 + [curses.KEY_ENTER])
+    check("quit button returns quit", app.run_screen("Text", fields) == "quit")
+
+
+def check_error_focus():
+    state = {"zone": "Europe/Oslo"}
+    fields = [
+        tui.Field("timezone", "Timezone", "text", lambda: state["zone"],
+                  lambda value: state.__setitem__("zone", value)),
+    ]
+    keys = [curses.KEY_ENTER, "x", "\n", curses.KEY_DOWN, curses.KEY_DOWN,
+            curses.KEY_ENTER]
+    app, window = app_with(keys)
+    result = app.run_screen("System", fields, error="bad zone", error_field="timezone")
+    check("error focus edits the named field", state["zone"] == "Europe/Oslox", state["zone"])
+    check("error returns next", result == "next", result)
+
+
+def fake_summary():
+    return {
+        "model": "test machine",
+        "firmware": "efi",
+        "ram": 8 * 1024**3,
+        "cpus": 4,
+        "network": True,
+        "missing": [],
+        "disks": [
+            {
+                "path": "/dev/vda",
+                "real": "/dev/vda",
+                "size": 40 * 1024**3,
+                "model": "test disk",
+            }
+        ],
+        "skipped": [],
+    }
+
+
+def walk(function, keys, *arguments):
+    window = FakeWindow()
+    window.keys = list(keys)
+    app = tui.App(window)
+    return function(app, *arguments), window
+
+
+def check_screens():
+    settings = settings_module.Settings()
+    settings.firmware = preflight.firmware_available()
+    summary = fake_summary()
+
+    result, _ = walk(screens.template, [curses.KEY_DOWN] * 4 + [curses.KEY_ENTER], settings)
+    check("template screen reaches Continue", result == "next", result)
+
+    result, _ = walk(screens.origin, [curses.KEY_DOWN] * 3 + [curses.KEY_ENTER], settings)
+    check("origin screen reaches Continue", result == "next", result)
+
+    password = list("password12")
+    keys = [curses.KEY_DOWN] * 6 + [curses.KEY_ENTER] + password + ["\n"]
+    keys += [curses.KEY_DOWN, curses.KEY_ENTER] + password + ["\n"]
+    keys += [curses.KEY_DOWN] * 3 + [curses.KEY_ENTER]
+    result, _ = walk(screens.system, keys, settings)
+    check("system screen reaches Continue", result == "next", result)
+
+    result, _ = walk(screens.disk, [curses.KEY_DOWN] * 11 + [curses.KEY_ENTER],
+                     settings, summary)
+    check("disk screen reaches Continue", result == "next", result)
+
+    result, _ = walk(screens.summary, [curses.KEY_DOWN] * 19 + [curses.KEY_ENTER], settings)
+    check("summary screen reaches Continue", result == "next", result)
+
+
+def main():
+    check_text_field()
+    check_choice()
+    check_checkbox()
+    check_timezone_filter()
+    check_buttons()
+    check_error_focus()
+    check_screens()
+    if FAILURES:
+        for failure in FAILURES:
+            print(failure, file=sys.stderr)
+        return 1
+    print("tui-controls: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

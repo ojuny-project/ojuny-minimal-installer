@@ -14,6 +14,7 @@ nix flake check
 | `fixed-paths` | No template-relative path outside `flake_structure.py` |
 | `live-paths` | No installer module execs a fixed `/bin` or `/usr/bin` path |
 | `tui-wiring` | `run_ui` hands `tui.App` to every screen and reaches the shell fallback |
+| `tui-controls` | Text fields, lists, checkboxes, buttons and error focus work on a fake terminal |
 | `flake-structure` | The vendored contract parser matches the template input |
 | `layout-plan` | The sector planner handles both modes, both firmwares, every swap choice and 4k sectors |
 | `settings` | Validation and JSON round-trip |
@@ -35,7 +36,7 @@ scripts/qemu-test.sh
 ```
 
 The script builds `packages.ojuny-minimal-iso-test`, creates a 40 GiB qcow2
-disk, installs with the fixture settings (bundled template, `/dev/vda`, ext4,
+disk, installs with the fixture settings (embedded template, `/dev/vda`, ext4,
 no swap, no encryption, power off), then boots the installed disk with the same
 OVMF NVRAM and waits for a login prompt.
 
@@ -50,11 +51,12 @@ scripts/qemu-tui-test.sh
 
 The script builds `packages.ojuny-minimal-iso-tui-test`, which is the regular
 ISO with `console=ttyS0` added and the installer service unchanged. It boots
-the fixture headless and waits for the Welcome screen on the serial log. This
-is the check that covers the attended path; the scripted install does not.
+the fixture headless, waits for the Welcome screen on the serial log, then
+waits `TUI_QUIET_SECONDS` and fails if the log grew. The quiet window proves
+that kernel and systemd output no longer draw over the installer.
 
-Set `ISO=/path/to.iso` to reuse a built image and `TUI_TIMEOUT` to change the
-limit.
+Set `ISO=/path/to.iso` to reuse a built image, `TUI_TIMEOUT` and
+`TUI_QUIET_SECONDS` to change the limits.
 
 ## Attended checklist
 

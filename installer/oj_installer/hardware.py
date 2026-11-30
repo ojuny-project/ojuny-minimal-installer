@@ -263,12 +263,12 @@ def multiboot_needed(target_disk):
 
 def prepare(staging, settings, reporter):
     """Generate and inject the hardware and bootloader modules."""
-    helper = template.helpers()["regenerateHardware"]
+    helper = template.helper_available(staging, "regenerate-hardware")
     extra = extra_boot_lines(settings)
     extra_file = None
 
     if helper:
-        reporter.log("running the bundled regenerate-hardware helper")
+        reporter.log("running the template regenerate-hardware application")
         arguments = ["--root", staging, "--target-root", str(paths.TARGET),
                      "--firmware", settings.firmware]
         if settings.firmware == "bios":
@@ -277,7 +277,7 @@ def prepare(staging, settings, reporter):
             extra_file = Path(staging) / ".ojuny-extra-boot.nix"
             extra_file.write_text("\n".join(extra) + "\n", encoding="utf-8")
             arguments += ["--extra-boot-config", str(extra_file)]
-        template.run_helper(helper, arguments)
+        template.run_template_app(staging, "regenerate-hardware", arguments)
         if extra_file is not None and extra_file.exists():
             extra_file.unlink()
     else:

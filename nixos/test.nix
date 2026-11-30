@@ -8,7 +8,6 @@ let
   installer = pkgs.callPackage ../installer { };
 
   settings = {
-    mode = "bundled";
     locale = "en_US.UTF-8";
     keymap = "us";
     timezone = "UTC";
@@ -35,6 +34,9 @@ in
 
   boot.kernelParams = lib.mkForce [
     "console=ttyS0"
+    "quiet"
+    "loglevel=0"
+    "systemd.show_status=0"
     "systemd.getty_auto=0"
   ];
 

@@ -25,7 +25,12 @@ in
   # The installer owns the boot console. Automatic getties would flush its
   # output and fight it for standard input. Leaving the installer starts a
   # shell on the same console.
-  boot.kernelParams = [ "systemd.getty_auto=0" ];
+  boot.kernelParams = [
+    "quiet"
+    "loglevel=0"
+    "systemd.show_status=0"
+    "systemd.getty_auto=0"
+  ];
 
   systemd.services.ojuny-minimal-install = {
     description = "Ojuny minimal TTY installer";

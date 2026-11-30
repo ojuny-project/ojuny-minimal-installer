@@ -48,13 +48,26 @@ def nix_string(value):
     return json.dumps(str(value), ensure_ascii=False)
 
 
-def helpers():
-    """Helper commands provided by the bundled template, if any."""
-    try:
-        payload = json.loads(paths.LIVE_HELPERS.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        payload = {}
-    return {name: payload.get(name) or None for name in ("prepareRepo", "regenerateHardware", "bootorder")}
+def helper_available(staging, name):
+    """True when the staged flake exposes an app or package with this name."""
+    for attribute in (
+        "apps.{}.{}.program".format(paths.SYSTEM, name),
+        "packages.{}.{}.name".format(paths.SYSTEM, name),
+    ):
+        result = subprocess.run(
+            ["nix", "eval", "--raw", "{}#{}".format(staging, attribute)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if result.returncode == 0:
+            return True
+    return False
+
+
+def run_template_app(staging, name, arguments):
+    """Run an application the staged flake exposes, with the contract arguments."""
+    return run(["nix", "run", "{}#{}".format(staging, name), "--"] + arguments)
 
 
 def template_revision():
@@ -85,8 +98,8 @@ def state_version():
     raise TemplateError("could not determine the NixOS release")
 
 
-def clean_flake(root, keep_git=False):
-    names = (".direnv", "result", "result-1") if keep_git else (".git", ".direnv", "result", "result-1")
+def clean_flake(root):
+    names = (".git", ".direnv", "result", "result-1")
     for name in names:
         target = Path(root) / name
         if target.is_symlink() or target.is_file():
@@ -95,7 +108,7 @@ def clean_flake(root, keep_git=False):
             shutil.rmtree(target)
 
 
-def clone_prepared(url, token, branch, destination):
+def clone_template(url, token, branch, destination):
     args = ["git", "clone"]
     if branch:
         args += ["--branch", branch]
@@ -126,55 +139,31 @@ def clone_prepared(url, token, branch, destination):
 def acquire(settings, reporter):
     """Copy or clone the template into a staging directory."""
     staging = tempfile.mkdtemp(prefix=paths.STAGING_PREFIX)
-    if settings.mode == "prepared":
-        reporter.log("cloning {}".format(settings.template_url))
+    if settings.template_url.strip():
+        reporter.log("cloning {}".format(settings.template_url.strip()))
         try:
-            clone_prepared(
-                settings.template_url,
+            clone_template(
+                settings.template_url.strip(),
                 settings.template_token,
                 settings.template_branch,
                 staging,
             )
         except TemplateError as error:
             raise TemplateError(
-                "could not clone the prepared template repository {}: {}\n"
+                "could not clone the template repository {}: {}\n"
                 "The install stopped. Correct the URL, token or branch and retry.".format(
-                    settings.template_url, error
+                    settings.template_url.strip(), error
                 )
             ) from error
-        clean_flake(staging, keep_git=True)
+        clean_flake(staging)
     else:
-        reporter.log("copying the bundled template from {}".format(paths.LIVE_TEMPLATE))
+        reporter.log("copying the embedded template from {}".format(paths.LIVE_TEMPLATE))
         if not paths.LIVE_TEMPLATE.is_dir():
             raise TemplateError("the live template source is missing: {}".format(paths.LIVE_TEMPLATE))
         shutil.copytree(str(paths.LIVE_TEMPLATE), staging, symlinks=True, dirs_exist_ok=True)
         run(["chmod", "-R", "u+w", staging])
         clean_flake(staging)
     return staging
-
-
-def preferred_host(staging):
-    host = flake_structure.preferred_host(staging)
-    if not host:
-        raise TemplateError(
-            "the template has no nixosConfigurations host. A template must declare "
-            "one; see ojuny-template/docs/12-flake-module-contract.md."
-        )
-    return host
-
-
-def detect_username(staging):
-    found = flake_structure.find_modules(staging, "users")
-    if not found:
-        return None
-    text = Path(found[0]).read_text(encoding="utf-8")
-    match = re.search(
-        r'users\.users\s*=\s*\{\s*(?:"([^"]+)"|([A-Za-z0-9_][A-Za-z0-9_-]*))\s*=',
-        text,
-    )
-    if not match:
-        return None
-    return match.group(1) or match.group(2)
 
 
 def detect_shell(staging):
@@ -308,22 +297,19 @@ def ensure_imports(staging):
     return imports
 
 
-def run_helper(path, arguments):
-    return run([path] + arguments)
-
-
-def prepare_bundled(staging, settings, runtime_clone, version, hashed_password, reporter):
-    helper = helpers()["prepareRepo"]
-    if not helper:
+def prepare_with_helper(staging, settings, runtime_clone, version, hashed_password, reporter):
+    if not helper_available(staging, "prepare-repo"):
         return False
-    reporter.log("running the bundled prepare-repo helper")
-    run_helper(
-        helper,
+    reporter.log("running the template prepare-repo application")
+    source = str(paths.LIVE_TEMPLATE) if not settings.template_url.strip() else staging
+    run_template_app(
+        staging,
+        "prepare-repo",
         [
             "--root",
             staging,
             "--template",
-            str(paths.LIVE_TEMPLATE),
+            source,
             "--username",
             settings.username,
             "--fullname",
@@ -411,12 +397,7 @@ def set_credential_helper(clone, username):
 
 
 def setup_origin(clone, settings, home, username):
-    """Prepared installs keep the template origin; bundled installs may set one."""
-    if settings.mode == "prepared":
-        if settings.template_token and settings.template_url.startswith(("http://", "https://")):
-            write_credentials(home, settings.template_url, settings.template_token)
-            set_credential_helper(clone, username)
-        return
+    """Set the origin chosen on the Git origin screen, when there is one."""
     if not settings.origin_url:
         return
     run(["git", "-C", str(clone), "remote", "remove", "origin"], check=False)

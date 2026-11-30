@@ -74,7 +74,6 @@ def preflight_text():
 
 
 def run_scripted(settings):
-    settings.normalize()
     problems = settings_module.validate(settings, preflight.firmware_available())
     if problems:
         for problem in problems:

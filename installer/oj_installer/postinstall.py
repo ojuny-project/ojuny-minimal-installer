@@ -52,9 +52,8 @@ def write_report(engine, staging, host, clone):
     report = {
         "installer": "ojuny-minimal-installer",
         "installer_version": "0.1.0",
-        "template": template.template_repository(),
+        "template": settings.template_repository(),
         "template_revision": template.template_revision(),
-        "mode": settings.mode,
         "host": host,
         "username": settings.username,
         "disk": settings.disk,

@@ -64,7 +64,7 @@ class Engine:
         paths.INSTALL_LOG.write_text("", encoding="utf-8")
         self.log("Ojuny minimal installer")
         self.log("started={}".format(time.strftime("%Y-%m-%d %H:%M:%S")))
-        self.log("mode={} template={}".format(settings.mode, settings.template_repository()))
+        self.log("template={}".format(settings.template_repository()))
 
         self.phase(0)
         disk.validate_target(settings)
@@ -73,17 +73,16 @@ class Engine:
         self.phase(1)
         staging = template.acquire(settings, self.reporter)
         self.log("staging={}".format(staging))
-        host = self.resolve_host(staging)
+        host = self.resolve_host()
         runtime_clone = "/home/{}/{}".format(settings.username, settings.clone_relative)
-        if settings.mode == "bundled":
-            hashed_password = self.hash_password(settings.password)
-            prepared = template.prepare_bundled(
-                staging, settings, runtime_clone, self.version, hashed_password, self.reporter
+        hashed_password = self.hash_password(settings.password)
+        prepared = template.prepare_with_helper(
+            staging, settings, runtime_clone, self.version, hashed_password, self.reporter
+        )
+        if not prepared:
+            template.inject(
+                staging, settings, runtime_clone, self.version, hashed_password
             )
-            if not prepared:
-                template.inject(
-                    staging, settings, runtime_clone, self.version, hashed_password
-                )
         self.log("host={}".format(host))
 
         self.phase(2)
@@ -92,12 +91,7 @@ class Engine:
         self.phase(3)
         hardware.prepare(staging, settings, self.reporter)
 
-        message = (
-            "Regenerate hardware for this machine"
-            if settings.mode == "prepared"
-            else "Initial Ojuny configuration"
-        )
-        template.git_init(staging, message)
+        template.git_init(staging, "Initial Ojuny configuration")
         self.phase(4)
         self.settings.extras["boot_order_before"] = self.boot_order()
         self.nixos_install(staging, host)
@@ -111,16 +105,10 @@ class Engine:
         self.log("installation finished")
         self.reporter.advance(self.total_phases, self.total_phases)
 
-    def resolve_host(self, staging):
-        settings = self.settings
-        if settings.mode == "prepared":
-            detected = template.detect_username(staging)
-            if detected:
-                settings.username = detected
-            settings.hostname = template.preferred_host(staging)
+    def resolve_host(self):
         self.version = template.state_version()
         self.log("state_version={}".format(self.version))
-        return settings.hostname
+        return self.settings.hostname
 
     def hash_password(self, password):
         for method in ("yescrypt", "sha-512"):

@@ -8,6 +8,9 @@
   boot.kernelParams = lib.mkForce [
     "console=tty0"
     "console=ttyS0"
+    "quiet"
+    "loglevel=0"
+    "systemd.show_status=0"
     "systemd.getty_auto=0"
   ];
 

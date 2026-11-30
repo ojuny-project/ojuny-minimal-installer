@@ -1,7 +1,9 @@
-"""Curses primitives for the installer.
+"""Curses controls for the installer.
 
 Only the standard library is used so the live image needs nothing beyond
-python3. Every screen is a list of rows; a row edits one setting.
+python3. Every screen is a list of focusable controls plus a button bar:
+arrows and tab move the focus, enter edits or opens a control, space toggles a
+checkbox, and the buttons run back, continue or quit.
 """
 
 import curses
@@ -36,27 +38,10 @@ class Field:
             return "yes" if value else "no"
         return str(value)
 
-    def edit(self, app):
-        value = self.get()
-        if self.kind in ("choice", "bool") and value in self.options:
-            app.prompt_choice(self.label, self.options, self.options.index(value))
-        elif self.kind == "bool":
-            self.set(not value)
-        elif self.kind in ("choice", "text", "secret"):
-            result = app.prompt_choice(self.label, self.options, _index(value, self.options)) \
-                if self.kind == "choice" else app.prompt_text(self.label, value, self.secret)
-            if result is not None:
-                self.set(result)
-
-
-def _index(value, options):
-    try:
-        return options.index(value)
-    except ValueError:
-        return 0
-
 
 class App:
+    ACTIONS = (("back", "Back"), ("next", "Continue"), ("quit", "Quit"))
+
     def __init__(self, stdscr):
         self.stdscr = stdscr
         self.scroll = 0
@@ -111,146 +96,253 @@ class App:
         height, _ = self.size()
         self.put(height - 1, 0, text, curses.A_REVERSE)
 
-    def run_screen(self, title, fields, subtitle=None, error=None, footer=None):
-        """Draw a screen and return 'next', 'back' or 'quit'."""
-        selected = 0
+    def value_column(self, width):
+        label_width = min(26, max(12, width // 3))
+        return 3 + label_width + 1
+
+    def field_text(self, field):
+        if field.kind == "bool":
+            return "[x] yes" if field.get() else "[ ] no"
+        return field.read()
+
+    def draw_field(self, row, field, width, focused, editing=None):
+        marker = ">" if focused else " "
+        label_width = min(26, max(12, width // 3))
+        label = field.label[:label_width].ljust(label_width)
+        attr = curses.A_BOLD if focused else 0
+        self.put(row, 2, marker, curses.A_REVERSE if focused else 0)
+        self.put(row, 3, label, attr)
+        column = self.value_column(width)
+        if editing is None:
+            self.put(row, column, self.field_text(field), curses.A_REVERSE if focused else 0)
+            return
+        text = editing["buffer"]
+        shown = "*" * len(text) if field.secret else text
+        room = max(1, width - column - 1)
+        start = 0
+        if len(shown) >= room:
+            start = max(0, editing["cursor"] - room + 1)
+        self.put(row, column, shown[start:start + room], curses.A_REVERSE)
+
+    def draw_button(self, row, width, label):
+        text = "[ {} ]".format(label)
+        start = max(2, (width - len(text)) // 2)
+        self.put(row, start, text, curses.A_REVERSE | curses.A_BOLD)
+
+    def draw_actions(self, row, width, focused):
+        parts = ["[ {} ]".format(label) for _, label in self.ACTIONS]
+        bar = "   ".join(parts)
+        start = max(2, (width - len(bar)) // 2)
+        self.put(row, start, bar)
+        if focused is not None:
+            offset = sum(len(parts[index]) + 3 for index in range(focused))
+            self.put(row, start + offset, parts[focused], curses.A_REVERSE | curses.A_BOLD)
+
+    def focused_field(self, fields, focus):
+        if focus < len(fields):
+            return fields[focus]
+        return None
+
+    def run_screen(self, title, fields, subtitle=None, error=None, error_field=None,
+                   footer=None):
+        """Draw the controls and return 'next', 'back' or 'quit'."""
+        total = len(fields) + len(self.ACTIONS)
+        focus = 0
+        for index, field in enumerate(fields):
+            if error_field and field.key == error_field:
+                focus = index
+                break
+        if not fields:
+            focus = len(fields) + 1
+        self.scroll = max(0, focus - 1)
         message = error
+        editing = None
+
         while True:
             height, width = self.frame(title, subtitle)
             first_row = 5
             visible = max(1, height - first_row - 3)
-            if selected < self.scroll:
-                self.scroll = selected
-            elif selected >= self.scroll + visible:
-                self.scroll = selected - visible + 1
+            selected = min(focus, len(fields) - 1) if fields else 0
+            if fields:
+                if selected < self.scroll:
+                    self.scroll = selected
+                elif selected >= self.scroll + visible:
+                    self.scroll = selected - visible + 1
+                for offset, index in enumerate(
+                    range(self.scroll, min(len(fields), self.scroll + visible))
+                ):
+                    field = fields[index]
+                    self.draw_field(
+                        first_row + offset,
+                        field,
+                        width,
+                        focus == index,
+                        editing if editing and editing["index"] == index else None,
+                    )
 
-            for offset, index in enumerate(range(self.scroll, min(len(fields), self.scroll + visible))):
-                field = fields[index]
-                row = first_row + offset
-                marker = ">" if index == selected else " "
-                attr = curses.A_BOLD if index == selected else 0
-                label_width = min(26, max(12, width // 3))
-                label = field.label[:label_width].ljust(label_width)
-                self.put(row, 2, marker, attr)
-                self.put(row, 3, label, attr)
-                self.put(row, 3 + label_width + 1, field.read())
-
-            current = fields[selected]
             help_row = height - 3
-            if current.help:
-                self.put(help_row, 2, current.help[: width - 4], curses.A_DIM)
+            current = self.focused_field(fields, focus)
             if message:
                 self.put(help_row, 2, message[: width - 4], self.color(2) | curses.A_BOLD)
-            self.footer(footer or "enter edit   arrows move   n next   p back   q quit")
+            elif current and current.help:
+                self.put(help_row, 2, current.help[: width - 4], curses.A_DIM)
+            elif current is None:
+                self.put(help_row, 2, "enter activates the focused button", curses.A_DIM)
+
+            action_focus = focus - len(fields) if focus >= len(fields) else None
+            self.draw_actions(height - 2, width, action_focus)
+            self.footer(footer or "arrows move   enter edit or select   tab next   space toggle   q quit")
+
+            if editing:
+                field = fields[editing["index"]]
+                column = self.value_column(width)
+                room = max(1, width - column - 1)
+                shown = "*" * len(editing["buffer"]) if field.secret else "".join(editing["buffer"])
+                start = max(0, editing["cursor"] - room + 1) if len(shown) >= room else 0
+                try:
+                    self.stdscr.move(
+                        first_row + editing["index"] - self.scroll,
+                        min(width - 2, column + editing["cursor"] - start),
+                    )
+                except curses.error:
+                    pass
             self.stdscr.refresh()
+
+            if editing:
+                key = self.stdscr.get_wch()
+                if key in ("\n", "\r", curses.KEY_ENTER):
+                    field.set("".join(editing["buffer"]))
+                    editing = None
+                    message = None
+                elif key == "\x1b":
+                    editing = None
+                elif key in ("\x7f", "\b", curses.KEY_BACKSPACE):
+                    if editing["cursor"] > 0:
+                        del editing["buffer"][editing["cursor"] - 1]
+                        editing["cursor"] -= 1
+                elif key == curses.KEY_DC:
+                    if editing["cursor"] < len(editing["buffer"]):
+                        del editing["buffer"][editing["cursor"]]
+                elif key == curses.KEY_LEFT:
+                    editing["cursor"] = max(0, editing["cursor"] - 1)
+                elif key == curses.KEY_RIGHT:
+                    editing["cursor"] = min(len(editing["buffer"]), editing["cursor"] + 1)
+                elif key == curses.KEY_HOME:
+                    editing["cursor"] = 0
+                elif key == curses.KEY_END:
+                    editing["cursor"] = len(editing["buffer"])
+                elif key == "\x15":
+                    editing["buffer"] = []
+                    editing["cursor"] = 0
+                elif isinstance(key, str) and key.isprintable():
+                    edited = editing["buffer"]
+                    edited.insert(editing["cursor"], key)
+                    editing["cursor"] += 1
+                continue
 
             key = self.stdscr.getch()
-            message = None
-            if key in (curses.KEY_UP, ord("k")):
-                selected = (selected - 1) % len(fields)
-            elif key in (curses.KEY_DOWN, ord("j")):
-                selected = (selected + 1) % len(fields)
-            elif key in (curses.KEY_LEFT, ord("h"), curses.KEY_RIGHT, ord("l")):
-                if current.kind in ("choice", "bool"):
-                    self.adjust(current, -1 if key in (curses.KEY_LEFT, ord("h")) else 1)
-            elif key in (curses.KEY_ENTER, 10, 13):
-                if current.kind == "info":
-                    return "next"
-                current.edit(self)
-            elif key in (ord("n"), 9):
-                return "next"
-            elif key in (ord("p"), curses.KEY_BACKSPACE, 127):
-                return "back"
-            elif key in (ord("q"), 3):
+
+            if key == curses.KEY_RESIZE:
+                continue
+            if key in (curses.KEY_UP, curses.KEY_BTAB):
+                focus = (focus - 1) % total
+                message = None
+                continue
+            if key in (curses.KEY_DOWN, 9):
+                focus = (focus + 1) % total
+                message = None
+                continue
+            if key in (curses.KEY_LEFT, curses.KEY_RIGHT) and focus >= len(fields):
+                action = focus - len(fields)
+                action = (action + (-1 if key == curses.KEY_LEFT else 1)) % len(self.ACTIONS)
+                focus = len(fields) + action
+                message = None
+                continue
+            if key in (ord("q"), 3):
                 return "quit"
 
-    def adjust(self, field, direction):
-        value = field.get()
-        if field.kind == "bool":
-            field.set(not value)
-            return
-        index = _index(value, field.options) + direction
-        field.set(field.options[index % len(field.options)])
+            field = self.focused_field(fields, focus)
+            if key in (curses.KEY_ENTER, 10, 13) or (
+                key == ord(" ") and (field is None or field.kind == "bool")
+            ):
+                message = None
+                if field is None:
+                    return self.ACTIONS[focus - len(fields)][0]
+                if field.kind in ("text", "secret"):
+                    editing = {
+                        "index": focus,
+                        "buffer": list(str(field.get())),
+                        "cursor": len(str(field.get())),
+                    }
+                elif field.kind == "choice":
+                    chosen = self.choose(field.label, field.options,
+                                         _index(str(field.get()), field.options))
+                    if chosen is not None:
+                        field.set(chosen)
+                elif field.kind == "bool":
+                    field.set(not field.get())
 
-    def prompt_text(self, label, initial, secret=False):
-        """Edit one line. Returns the new text, or None when cancelled."""
-        buffer = list(initial)
-        cursor = len(buffer)
-        while True:
-            height, width = self.size()
-            self.stdscr.move(height - 1, 0)
-            self.stdscr.clrtoeol()
-            shown = "*" * len(buffer) if secret else "".join(buffer)
-            prompt = " {}: ".format(label)
-            self.put(height - 1, 0, prompt, curses.A_REVERSE)
-            start = len(prompt)
-            room = max(1, width - start - 1)
-            view = shown[-room:] if len(shown) > room else shown
-            self.put(height - 1, start, view, curses.A_REVERSE)
-            self.footer("enter accept   esc cancel   ctrl-u clear")
-            try:
-                self.stdscr.move(height - 1, min(width - 2, start + len(view)))
-            except curses.error:
-                pass
-            self.stdscr.refresh()
-
-            key = self.stdscr.get_wch()
-            if key in ("\n", "\r", curses.KEY_ENTER):
-                return "".join(buffer)
-            if key == "\x1b":
-                return None
-            if key in ("\x7f", "\b", curses.KEY_BACKSPACE):
-                if cursor > 0:
-                    del buffer[cursor - 1]
-                    cursor -= 1
-                continue
-            if key in ("\x15",):
-                buffer = []
-                cursor = 0
-                continue
-            if key == curses.KEY_LEFT:
-                cursor = max(0, cursor - 1)
-                continue
-            if key == curses.KEY_RIGHT:
-                cursor = min(len(buffer), cursor + 1)
-                continue
-            if key == curses.KEY_HOME:
-                cursor = 0
-                continue
-            if key == curses.KEY_END:
-                cursor = len(buffer)
-                continue
-            if isinstance(key, str) and key.isprintable():
-                buffer.insert(cursor, key)
-                cursor += 1
-
-    def prompt_choice(self, label, options, index):
+    def choose(self, label, options, index):
         """Pick one option. Returns the value, or None when cancelled."""
+        if not options:
+            return None
         index = max(0, min(index, len(options) - 1))
+        filtering = len(options) > 12
+        query = ""
         while True:
             height, width = self.size()
             self.stdscr.erase()
             self.put(2, 2, label, curses.A_BOLD | self.color(1))
+            candidates = [
+                option for option in options
+                if not filtering or query.casefold() in str(option).casefold()
+            ] if filtering else list(options)
+            if filtering:
+                self.put(3, 2, "filter: " + query, curses.A_DIM)
+            if candidates:
+                index = max(0, min(index, len(candidates) - 1))
             visible = max(1, height - 8)
-            start = max(0, min(index - visible // 2, len(options) - visible))
-            for offset, option_index in enumerate(range(start, min(len(options), start + visible))):
+            start = max(0, min(index - visible // 2, len(candidates) - visible))
+            for offset, option_index in enumerate(
+                range(start, min(len(candidates), start + visible))
+            ):
                 row = 5 + offset
                 marker = ">" if option_index == index else " "
-                attr = curses.A_BOLD if option_index == index else 0
+                attr = curses.A_BOLD | curses.A_REVERSE if option_index == index else 0
                 self.put(row, 3, marker, attr)
-                self.put(row, 5, str(options[option_index]), attr)
-            self.footer("enter accept   esc cancel   arrows move")
+                self.put(row, 5, str(candidates[option_index]), attr)
+            self.footer(
+                "enter select   esc cancel   arrows move   type to filter"
+                if filtering
+                else "enter select   esc cancel   arrows move"
+            )
             self.stdscr.refresh()
 
-            key = self.stdscr.getch()
-            if key in (curses.KEY_UP, ord("k")):
-                index = (index - 1) % len(options)
-            elif key in (curses.KEY_DOWN, ord("j")):
-                index = (index + 1) % len(options)
-            elif key in (curses.KEY_ENTER, 10, 13):
-                return options[index]
-            elif key in (ord("q"), 27):
+            key = self.stdscr.get_wch()
+            if key in ("\n", "\r", curses.KEY_ENTER):
+                if candidates:
+                    return candidates[index]
+            elif key == "\x1b":
                 return None
+            elif key in (curses.KEY_UP,):
+                index = (index - 1) % max(1, len(candidates))
+            elif key in (curses.KEY_DOWN,):
+                index = (index + 1) % max(1, len(candidates))
+            elif key == curses.KEY_NPAGE:
+                index = min(len(candidates) - 1, index + visible)
+            elif key == curses.KEY_PPAGE:
+                index = max(0, index - visible)
+            elif key in ("\x7f", "\b", curses.KEY_BACKSPACE):
+                if filtering and query:
+                    query = query[:-1]
+                    index = 0
+            elif filtering and isinstance(key, str) and key.isprintable():
+                query += key
+                index = 0
+
+    def prompt_choice(self, label, options, index):
+        """Pick one option. Returns the value, or None when cancelled."""
+        return self.choose(label, options, index)
 
     def message(self, title, body, footer="press enter to continue"):
         height, width = self.size()
@@ -263,9 +355,17 @@ class App:
                 row += 1
                 if row >= height - 3:
                     break
+        self.draw_button(height - 2, width, "Continue")
         self.footer(footer)
         self.stdscr.refresh()
         self.stdscr.getch()
+
+
+def _index(value, options):
+    try:
+        return options.index(value)
+    except ValueError:
+        return 0
 
 
 def _wrap(text, width):

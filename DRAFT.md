@@ -19,7 +19,7 @@ which is the Calamares and offline path.
 | Repository | Role |
 | --- | --- |
 | `ojuny-template` | Full desktop template. Defines the module contract. |
-| `ojuny-minimal-template` | Smallest valid template. The bundled install source. |
+| `ojuny-minimal-template` | Smallest valid template. The embedded install source. |
 | `ojuny-installer` | Calamares installer with discovery and offline variants. |
 | `ojuny-minimal-installer` | This repository. TTY installer, one online ISO. |
 
@@ -92,11 +92,13 @@ extra toolkit. Nine screens, keyboard only. Details are in
    plymouth and the debug SSH probe are not imported.
 3. Disks are planned on sectors: whole-disk erase or the largest free region of
    at least 30 GiB. The installer never shrinks a filesystem.
-4. Templates are either bundled (the ISO's `ojuny-minimal-template` input, the
-   default) or prepared (a git URL with an optional token and branch).
-5. Template helpers (`prepare-repo`, `regenerate-hardware`, `ojuny-bootorder`)
-   are used when the bundled input provides them. The generic path always
-   exists, because `ojuny-minimal-template` ships none of them.
+4. Templates are a module source: the ISO's `ojuny-minimal-template` input by
+   default, or a git URL with an optional token and branch. Both are generated
+   the same way.
+5. Template applications (`prepare-repo`, `regenerate-hardware`) are used when
+   the staged flake exposes them; the script behind the name is the template's
+   choice. The generic path always exists and is used when an application is
+   missing.
 6. There is no persistent image, unattended product variant, discovery cache or
    offline closure.
 
@@ -110,8 +112,6 @@ online only, erase or free space, LUKS2 root only, no secure boot, no Wi-Fi.
 - Is a swap-with-hibernate option worth the resume wiring?
 - Should the installer offer to keep an existing ESP instead of always creating
   a 4 GiB one?
-- Should prepared installs be able to inject the account from the System screen
-  instead of keeping the repository's own user?
 
 ## Sources
 

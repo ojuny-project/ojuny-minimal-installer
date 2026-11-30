@@ -8,7 +8,7 @@ from pathlib import Path
 
 LIVE_TEMPLATE = Path("/etc/ojuny/flake")
 LIVE_TEMPLATE_REVISION = Path("/etc/ojuny/template-revision")
-LIVE_HELPERS = Path("/etc/ojuny/helpers.json")
+SYSTEM = "x86_64-linux"
 
 TARGET = Path("/mnt")
 TARGET_ETC = TARGET / "etc"

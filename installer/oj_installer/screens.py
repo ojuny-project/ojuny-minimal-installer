@@ -18,14 +18,16 @@ def _problems_for(settings, screen):
 
 def run_screen(app, title, fields, screen, settings, subtitle=None, footer=None):
     error = None
+    error_field = None
     while True:
-        action = app.run_screen(title, fields, subtitle, error, footer)
+        action = app.run_screen(title, fields, subtitle, error, error_field, footer)
         if action != "next":
             return action
         problems = _problems_for(settings, screen)
         if not problems:
             return "next"
         error = problems[0]["message"]
+        error_field = problems[0].get("field")
 
 
 def welcome(app, settings, summary):
@@ -78,17 +80,13 @@ def welcome(app, settings, summary):
 
 def template(app, settings):
     fields = [
-        tui.Field("mode", "Template source", "choice", lambda: settings.mode,
-                  lambda value: setattr(settings, "mode", value),
-                  ["bundled", "prepared"],
-                  "bundled installs the template embedded in this ISO"),
-        tui.Field("url", "Repository URL", "text", lambda: settings.template_url,
+        tui.Field("template_url", "Repository URL", "text", lambda: settings.template_url,
                   lambda value: setattr(settings, "template_url", value),
-                  help="empty installs ojuny-minimal-template; a URL installs that repository"),
-        tui.Field("token", "Access token", "secret", lambda: settings.template_token,
+                  help="empty installs the embedded ojuny-minimal-template; a URL installs that repository"),
+        tui.Field("template_token", "Access token", "secret", lambda: settings.template_token,
                   lambda value: setattr(settings, "template_token", value),
                   help="HTTP(S) only; written to ~/.git-credentials with mode 0600"),
-        tui.Field("branch", "Branch", "text", lambda: settings.template_branch,
+        tui.Field("template_branch", "Branch", "text", lambda: settings.template_branch,
                   lambda value: setattr(settings, "template_branch", value),
                   help="empty uses the repository default branch"),
     ]
@@ -98,16 +96,16 @@ def template(app, settings):
         fields,
         "template",
         settings,
-        "No repository URL means the bundled ojuny-minimal-template.",
+        "The installer generates the host, account and configuration either way.",
     )
 
 
 def origin(app, settings):
     fields = [
-        tui.Field("url", "Origin URL", "text", lambda: settings.origin_url,
+        tui.Field("origin_url", "Origin URL", "text", lambda: settings.origin_url,
                   lambda value: setattr(settings, "origin_url", value),
                   help="optional git remote for the installed configuration"),
-        tui.Field("token", "Origin token", "secret", lambda: settings.origin_token,
+        tui.Field("origin_token", "Origin token", "secret", lambda: settings.origin_token,
                   lambda value: setattr(settings, "origin_token", value),
                   help="HTTP(S) only; leaves no remote when both fields are empty"),
     ]
@@ -128,8 +126,10 @@ def system(app, settings):
                   lambda value: setattr(settings, "locale", value)),
         tui.Field("keymap", "Console keymap", "text", lambda: settings.keymap,
                   lambda value: setattr(settings, "keymap", value)),
-        tui.Field("timezone", "Timezone", "text", lambda: settings.timezone,
-                  lambda value: setattr(settings, "timezone", value)),
+        tui.Field("timezone", "Timezone", "choice", lambda: settings.timezone,
+                  lambda value: setattr(settings, "timezone", value),
+                  settings_module.timezone_names() or [settings.timezone],
+                  help="type to filter the zone list, enter to select"),
         tui.Field("hostname", "Hostname", "text", lambda: settings.hostname,
                   lambda value: setattr(settings, "hostname", value)),
         tui.Field("username", "Username", "text", lambda: settings.username,
@@ -146,21 +146,26 @@ def system(app, settings):
                   list(paths.SHELLS)),
     ]
     error = None
+    error_field = None
     while True:
         action = app.run_screen(
             "System",
             fields,
             "Locale, keymap, timezone, hostname and the primary account.",
             error,
+            error_field,
         )
         if action != "next":
             return action
         problems = _problems_for(settings, "system")
         if settings.password != confirmation["value"]:
-            problems = [{"message": "the two passwords do not match"}] + problems
+            problems = [
+                {"message": "the two passwords do not match", "field": "confirm"}
+            ] + problems
         if not problems:
             return "next"
         error = problems[0]["message"]
+        error_field = problems[0].get("field")
 
 
 def disk(app, settings, summary):
@@ -195,7 +200,7 @@ def disk(app, settings, summary):
                   "detected from the running machine"),
         tui.Field("disk", "Target disk", "choice", current_disk, set_disk,
                   disk_options or ["no eligible disk"]),
-        tui.Field("mode", "Disk mode", "choice", lambda: settings.disk_mode,
+        tui.Field("disk_mode", "Disk mode", "choice", lambda: settings.disk_mode,
                   lambda value: setattr(settings, "disk_mode", value),
                   ["erase", "free"],
                   "erase wipes the disk; free uses unallocated space only"),
@@ -212,10 +217,10 @@ def disk(app, settings, summary):
                   help="LUKS2 on the root partition; swap is not encrypted"),
         tui.Field("passphrase", "Passphrase", "secret", lambda: settings.passphrase,
                   lambda value: setattr(settings, "passphrase", value)),
-        tui.Field("serial", "Serial console", "bool", lambda: settings.serial_console,
+        tui.Field("serial_console", "Serial console", "bool", lambda: settings.serial_console,
                   lambda value: setattr(settings, "serial_console", value),
                   help="also start a getty on ttyS0 in the installed system"),
-        tui.Field("final", "When finished", "choice", lambda: settings.final_action,
+        tui.Field("final_action", "When finished", "choice", lambda: settings.final_action,
                   lambda value: setattr(settings, "final_action", value),
                   ["reboot", "poweroff"]),
     ]
@@ -238,7 +243,6 @@ def disk(app, settings, summary):
 
 
 def summary(app, settings):
-    settings.normalize()
     region = disk_module.resolve_free_region(settings)
     settings.extras["free_region"] = region
 
@@ -263,8 +267,8 @@ def summary(app, settings):
         ("Finished", settings.final_action),
     ]
     fields = [
-        tui.Field(key, label, "info", (lambda value=value: value))
-        for key, label, value in ((key, label, value) for key, label, value in rows)
+        tui.Field("summary{}".format(index), label, "info", (lambda value=value: value))
+        for index, (label, value) in enumerate(rows)
     ]
     return run_screen(
         app,
@@ -273,5 +277,4 @@ def summary(app, settings):
         "summary",
         settings,
         "The target disk is written only after the final confirmation.",
-        "enter confirm   p back   q quit",
     )

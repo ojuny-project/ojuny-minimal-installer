@@ -1,42 +1,55 @@
 # Screen flow
 
 The installer runs on the console started by `systemd.services.ojuny-minimal-install`.
-It is one full-screen TUI built from presentation rows. No mouse, no
-graphical toolkit.
+It is one full-screen TUI built from focusable controls: text fields, selection
+lists, checkboxes, read-only rows and a button bar. No mouse, no graphical
+toolkit.
 
-## Keys
+## Controls
 
 | Key | Action |
 | --- | --- |
-| `up`, `k` | previous row |
-| `down`, `j` | next row |
-| `enter` | edit the row, accept the prompt, or advance an information row |
-| `left`, `h` / `right`, `l` | change a choice or toggle |
-| `n`, `tab` | next screen |
-| `p` | previous screen |
+| `up`, `down`, `tab`, `shift-tab` | move focus between the controls and the button bar |
+| `left`, `right` | move between the buttons when the button bar has focus |
+| `enter` | edit a text field, open a selection list, toggle a checkbox, or press the focused button |
+| `space` | toggle a checkbox or press the focused button |
+| `esc` | cancel a text edit or close a selection list |
+| typing | filter a selection list with more than 12 entries |
 | `q`, `ctrl-c` | quit to a root shell |
-| `esc` | cancel the current text prompt |
-| `ctrl-u` | clear the current text prompt |
+
+Every form screen ends with `Back`, `Continue` and `Quit`. Continue validates
+the screen; the first invalid field shows its error and receives focus. There
+are no letter navigation keys.
+
+A text field edits in place: the value stays on its row and the focused row is
+highlighted. `enter` accepts, `esc` cancels, `ctrl-u` clears, `home`, `end` and
+the arrows move the caret, `backspace` and `delete` remove characters.
+
+A selection list opens on `enter`. Arrows move the selection, `enter` selects,
+`esc` cancels. A list with more than 12 entries shows a filter line; typing
+narrows it and `backspace` removes a filter character.
+
+A checkbox toggles with `enter` or `space`.
 
 ## Screens
 
 1. Welcome. Machine model, firmware, memory, CPU count, network state and the
    number of eligible disks. Missing commands or less than 3.5 GiB of RAM stop
    the installer. No network loops on retry.
-2. Template. `Template source` is `bundled` or `prepared`. An empty repository
-   URL installs the bundled `ojuny-minimal-template`. A URL switches to a
-   prepared install of that repository. `Access token` and `Branch` are
-   optional.
+2. Template. `Repository URL`, `Access token` and `Branch`. An empty URL
+   installs the embedded `ojuny-minimal-template`; a URL clones that
+   repository. The token only applies to an HTTP(S) URL and is stored as
+   `~/.git-credentials` with mode `0600`.
 3. Git origin. Optional origin URL and token for the installed configuration.
-   Empty means no remote. A token only applies to an HTTP(S) URL and is stored
-   as `~/.git-credentials` with mode `0600`.
+   Empty means no remote.
 4. System. Locale, console keymap, timezone, hostname, username, full name,
-   password, password confirmation, shell.
+   password, password confirmation, shell. The timezone is chosen from the
+   zone list and filtered by typing.
 5. Disk. Firmware, target disk, disk mode (`erase` or `free`), free space,
    filesystem, swap, LUKS2 root, passphrase, serial console, final action. The
    free-space row shows the largest region that fits the 30 GiB minimum.
-6. Summary. Read-only recap of every value that reaches the engine. Enter asks
-   for the final confirmation (`install`, `go back`, `quit`).
+6. Summary. Read-only recap of every value that reaches the engine. Continue
+   asks for the final confirmation (`install`, `go back`, `quit`).
 7. Progress. Current phase, completed phases, a rolling log tail and a store
    path counter. The install cannot be cancelled here.
 8. Failure. The error, the log path and an offer to start a root shell. The
@@ -47,10 +60,10 @@ graphical toolkit.
 Validation runs when a screen advances and only reports problems that belong
 to that screen, so an error is shown next to the value that caused it.
 
-## Prepared templates
+## Template sources
 
-A prepared repository keeps its own user, hostname and configuration modules.
-The installer only regenerates the hardware and bootloader modules, writes the
-host imports and installs. The username and hostname entered on the System
-screen are ignored for a prepared install; the Summary screen still shows them,
-and the engine replaces them with the values it reads from the repository.
+The embedded template and a repository URL are both sources of modules. The
+installer always writes the account, hostname, configuration, hardware,
+bootloader and imports modules from the System and Disk screens, commits the
+result and installs it. A template URL does not bring a prepared account or
+host registration of its own.

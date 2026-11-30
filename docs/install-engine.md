@@ -11,16 +11,18 @@ timestamped line to `/tmp/ojuny-install.log`, which is copied to
    endpoint for two minutes.
 2. Preparing the template. The clone or copy happens before anything is
    written to the target, so a bad URL or token fails without wiping a disk.
-   - Bundled: copy `/etc/ojuny/flake`, which is the `ojuny-minimal-template`
-     input of this flake. If the input exposes a `prepare-repo` package, the
-     engine runs it with the account, hostname, locale, keymap, timezone and
-     state version. Otherwise it injects the generated modules itself.
-   - Prepared: `git clone` the URL, with `--branch` when given and an
-     in-memory credential file when a token is given. The clone keeps its own
-     user and configuration modules.
+   - Embedded: copy `/etc/ojuny/flake`, which is the `ojuny-minimal-template`
+     input of this flake.
+   - Repository URL: `git clone` the URL, with `--branch` when given and an
+     in-memory credential file when a token is given.
+   - Both sources go through the same generation. The configuration, users
+     and host modules are written from the System and Disk screens. If the
+     staged flake exposes a `prepare-repo` application, the engine runs it
+     with the account, hostname, locale, keymap, timezone and state version
+     instead of writing those modules itself.
 3. Partitioning and formatting. See `docs/disk-layout.md`.
-4. Generating hardware. `nixos-generate-config --root /mnt`, or the input's
-   `regenerate-hardware` when bundled and available. The result is written as
+4. Generating hardware. `nixos-generate-config --root /mnt`, or the staged
+   flake's `regenerate-hardware` application when it exposes one. The result is written as
    the `system-hardware` and `system-bootloader` modules, LUKS device lines are
    keyed by the encrypted parent UUID, the facter report is written, and the
    host imports module is updated.
@@ -54,11 +56,27 @@ Every template write goes through `flake_structure`:
 
 `installer/oj_installer/flake_structure.py` is a byte-identical copy of
 `ojuny-template/scripts/flake_structure.py`. `checks.flake-structure` compares
-it with the bundled template input.
+it with the template input.
 
 The generated users module carries the `@menu` / `@option` header the settings
 GUI expects. The generated hardware module has no such header and never appears
 as a settings page.
+
+## Template applications
+
+The staged template may expose applications under two fixed names. The engine
+checks `apps.<system>.<name>` and then `packages.<system>.<name>` and runs the
+match with `nix run <staging>#<name> -- <arguments>`. The script or binary
+behind the name is the template's choice; only the application name is the
+contract.
+
+| Name | Arguments | Fallback |
+| --- | --- | --- |
+| `prepare-repo` | `--root`, `--template`, `--username`, `--fullname`, `--hashed-password`, `--shell`, `--hostname`, `--state-version`, `--clone-relative`, `--timezone`, `--locale`, `--keymap`, `--force`, `--non-interactive` | the installer writes the configuration, users and host modules |
+| `regenerate-hardware` | `--root`, `--target-root`, `--firmware`, `--boot-device`, `--extra-boot-config` | `nixos-generate-config` and the installer's hardware module |
+
+The embedded template and a template URL use the same lookup. A template that
+ships no such application gets the generic path.
 
 ## Generated bootloader rules
 

@@ -20,9 +20,10 @@
 - No nixos-hardware profile detection. A template that ships
   `system-hardware-quirks` keeps whatever it ships; the installer does not
   write one.
-- Prepared installs keep the repository's own user, hostname and
-  configuration. The account values on the System screen apply to bundled
-  installs.
+- A template URL selects the module source. It does not bring a prepared
+  account or host registration. The account values on the System screen apply
+  to every install, and the installer writes the configuration, users, host,
+  hardware, bootloader and imports modules either way.
 - Progress is phase based plus a count of store activity lines. It is not the
   item-completion counter of the Calamares installer.
 - Serial operation follows `/dev/console`. Boot the ISO with `console=ttyS0` on
@@ -30,3 +31,7 @@
   (`systemd.getty_auto=0`), so the installer owns the console; leaving it starts
   a shell there. The `Serial console` option adds `console=tty0 console=ttyS0`
   to the installed system, which starts a getty on ttyS0.
+- The live image silences kernel printk and systemd status output on the
+  console (`quiet`, `loglevel=0`, `systemd.show_status=0`) so nothing draws
+  over the installer. The installer's own stdout and stderr still appear; unit
+  diagnostics remain in the journal.

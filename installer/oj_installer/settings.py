@@ -2,6 +2,7 @@
 
 import json
 import re
+import zoneinfo
 from dataclasses import asdict, dataclass, field, fields
 
 from . import paths
@@ -10,7 +11,6 @@ FILESYSTEMS = ("ext4", "btrfs", "xfs", "f2fs")
 SWAP_CHOICES = ("none", "small", "suspend")
 DISK_MODES = ("erase", "free")
 FIRMWARE_CHOICES = ("efi", "bios")
-TEMPLATE_MODES = ("bundled", "prepared")
 FINAL_ACTIONS = ("reboot", "poweroff")
 
 USERNAME_RE = re.compile(r"[a-z_][a-z0-9_-]*")
@@ -22,7 +22,6 @@ KEYMAP_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 @dataclass
 class Settings:
-    mode: str = "bundled"
     template_url: str = ""
     template_token: str = ""
     template_branch: str = ""
@@ -76,44 +75,30 @@ class Settings:
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(self.to_json())
 
-    def normalize(self):
-        """A repository URL always means prepared mode.
-
-        The default is bundled: with no URL the ISO installs the embedded
-        ojuny-minimal-template.
-        """
-        if self.template_url.strip():
-            self.mode = "prepared"
-        return self
-
     def template_repository(self):
         """The repository the engine will install."""
         if self.template_url.strip():
             return self.template_url.strip()
-        return "github:ojuny-project/ojuny-minimal-template (bundled)"
+        return "ojuny-minimal-template (embedded)"
 
 
-def _require(problems, screen, condition, message):
+def timezone_names():
+    """The zone names available on this system, or an empty list."""
+    try:
+        return sorted(zoneinfo.available_timezones())
+    except (OSError, zoneinfo.ZoneInfoNotFoundError):
+        return []
+
+
+def _require(problems, screen, condition, message, field=None):
     if not condition:
-        problems.append({"screen": screen, "message": message})
+        problems.append({"screen": screen, "message": message, "field": field})
 
 
 def validate(settings, firmware_available=None):
-    """Return a list of {screen, message} problems. Empty means valid."""
+    """Return a list of {screen, message, field} problems. Empty means valid."""
     problems = []
 
-    _require(
-        problems,
-        "template",
-        settings.mode in TEMPLATE_MODES,
-        "template mode must be bundled or prepared",
-    )
-    _require(
-        problems,
-        "template",
-        settings.mode != "prepared" or settings.template_url.strip() != "",
-        "a prepared template needs a repository URL",
-    )
     _require(
         problems,
         "template",
@@ -121,12 +106,14 @@ def validate(settings, firmware_available=None):
             ("http://", "https://")
         ),
         "a template token needs an HTTP(S) URL",
+        "template_token",
     )
     _require(
         problems,
         "origin",
         not settings.origin_token or settings.origin_url.startswith(("http://", "https://")),
         "an origin token needs an HTTP(S) URL",
+        "origin_token",
     )
 
     _require(
@@ -134,74 +121,92 @@ def validate(settings, firmware_available=None):
         "system",
         bool(LOCALE_RE.fullmatch(settings.locale)),
         "locale must look like en_US.UTF-8",
+        "locale",
     )
     _require(
         problems,
         "system",
         bool(KEYMAP_RE.fullmatch(settings.keymap)),
         "keymap must be a console keymap name such as us",
+        "keymap",
+    )
+    zones = timezone_names()
+    timezone_valid = (
+        settings.timezone in zones
+        if zones
+        else bool(TIMEZONE_RE.fullmatch(settings.timezone))
     )
     _require(
         problems,
         "system",
-        bool(TIMEZONE_RE.fullmatch(settings.timezone)),
-        "timezone must look like Europe/Oslo or UTC",
+        timezone_valid,
+        "timezone must be one of the listed zones or UTC",
+        "timezone",
     )
     _require(
         problems,
         "system",
         bool(HOSTNAME_RE.fullmatch(settings.hostname)),
         "hostname must start and end with a letter or digit",
+        "hostname",
     )
     _require(
         problems,
         "system",
         bool(USERNAME_RE.fullmatch(settings.username)),
         "username must start with a lower case letter or underscore",
+        "username",
     )
     _require(
         problems,
         "system",
         settings.username != "root",
         "the user account must not be root",
+        "username",
     )
     _require(
         problems,
         "system",
-        settings.mode != "bundled" or len(settings.password) >= 8,
+        len(settings.password) >= 8,
         "password must be at least 8 characters",
+        "password",
     )
     _require(
         problems,
         "system",
         settings.shell in paths.SHELLS,
         "shell must be one of {}".format(", ".join(paths.SHELLS)),
+        "shell",
     )
 
-    _require(problems, "disk", settings.disk != "", "select a target disk")
+    _require(problems, "disk", settings.disk != "", "select a target disk", "disk")
     _require(
         problems,
         "disk",
         settings.disk_mode in DISK_MODES,
         "disk mode must be erase or free",
+        "disk_mode",
     )
     _require(
         problems,
         "disk",
         settings.filesystem in FILESYSTEMS,
         "filesystem must be one of {}".format(", ".join(FILESYSTEMS)),
+        "filesystem",
     )
     _require(
         problems,
         "disk",
         settings.swap in SWAP_CHOICES,
         "swap must be one of {}".format(", ".join(SWAP_CHOICES)),
+        "swap",
     )
     _require(
         problems,
         "disk",
         not settings.encrypt or len(settings.passphrase) >= 8,
         "encryption passphrase must be at least 8 characters",
+        "passphrase",
     )
     if firmware_available is not None:
         _require(
@@ -211,17 +216,20 @@ def validate(settings, firmware_available=None):
             "this machine booted {}, so firmware must be {}".format(
                 firmware_available, firmware_available
             ),
+            "firmware",
         )
     _require(
         problems,
         "disk",
         settings.final_action in FINAL_ACTIONS,
         "final action must be reboot or poweroff",
+        "final_action",
     )
     _require(
         problems,
         "disk",
         bool(re.fullmatch(r"repos(?:/[A-Za-z0-9._-]+)+", settings.clone_relative)),
         "repository path must be a relative path such as repos/nix-flake",
+        "clone_relative",
     )
     return problems

@@ -14,6 +14,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${1:-${TMPDIR:-/tmp}/ojuny-tui-test}"
 TUI_TIMEOUT="${TUI_TIMEOUT:-900}"
+TUI_QUIET_SECONDS="${TUI_QUIET_SECONDS:-15}"
 
 mkdir -p "$WORK"
 RUN="$WORK/run-$(date +%Y%m%d-%H%M%S)"
@@ -54,7 +55,7 @@ deadline=$((SECONDS + TUI_TIMEOUT))
 while ((SECONDS < deadline)); do
   if grep -q "Welcome" "$SERIAL_LOG" 2>/dev/null &&
     grep -q "ojuny-minimal-template, embedded" "$SERIAL_LOG" 2>/dev/null &&
-    grep -q "press enter to continue" "$SERIAL_LOG" 2>/dev/null; then
+    grep -q "Continue" "$SERIAL_LOG" 2>/dev/null; then
     found=1
     break
   fi
@@ -63,6 +64,18 @@ while ((SECONDS < deadline)); do
   fi
   sleep 2
 done
+
+quiet_grew=0
+quiet_start=0
+if ((found)); then
+  quiet_start=$(stat -c %s "$SERIAL_LOG")
+  sleep "$TUI_QUIET_SECONDS"
+  quiet_end=$(stat -c %s "$SERIAL_LOG")
+  if ((quiet_end != quiet_start)); then
+    quiet_grew=1
+  fi
+fi
+
 kill "$qemu_pid" 2>/dev/null || true
 wait "$qemu_pid" 2>/dev/null || true
 set -e
@@ -70,6 +83,11 @@ set -e
 if ((!found)); then
   echo "the attended UI did not draw its Welcome screen" >&2
   tail -n 60 "$SERIAL_LOG" >&2
+  exit 1
+fi
+if ((quiet_grew)); then
+  echo "console output drew over the TUI during the quiet window" >&2
+  tail -c +$((quiet_start + 1)) "$SERIAL_LOG" >&2
   exit 1
 fi
 if grep -q "the installer UI could not start" "$SERIAL_LOG"; then
