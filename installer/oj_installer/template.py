@@ -301,39 +301,34 @@ def prepare_with_helper(staging, settings, runtime_clone, version, hashed_passwo
     if not helper_available(staging, "prepare-repo"):
         return False
     reporter.log("running the template prepare-repo application")
-    source = str(paths.LIVE_TEMPLATE) if not settings.template_url.strip() else staging
-    run_template_app(
-        staging,
-        "prepare-repo",
-        [
-            "--root",
-            staging,
-            "--template",
-            source,
-            "--username",
-            settings.username,
-            "--fullname",
-            settings.fullname or settings.username,
-            "--hashed-password",
-            hashed_password,
-            "--shell",
-            settings.shell,
-            "--hostname",
-            settings.hostname,
-            "--state-version",
-            version,
-            "--clone-relative",
-            settings.clone_relative,
-            "--timezone",
-            settings.timezone,
-            "--locale",
-            settings.locale,
-            "--keymap",
-            settings.keymap,
-            "--force",
-            "--non-interactive",
-        ],
-    )
+    arguments = ["--root", staging]
+    if not settings.template_url.strip():
+        arguments += ["--template", str(paths.LIVE_TEMPLATE)]
+    arguments += [
+        "--username",
+        settings.username,
+        "--fullname",
+        settings.fullname or settings.username,
+        "--hashed-password",
+        hashed_password,
+        "--shell",
+        settings.shell,
+        "--hostname",
+        settings.hostname,
+        "--state-version",
+        version,
+        "--clone-relative",
+        settings.clone_relative,
+        "--timezone",
+        settings.timezone,
+        "--locale",
+        settings.locale,
+        "--keymap",
+        settings.keymap,
+        "--force",
+        "--non-interactive",
+    ]
+    run_template_app(staging, "prepare-repo", arguments)
     return True
 
 

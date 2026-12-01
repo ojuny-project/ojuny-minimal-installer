@@ -15,6 +15,7 @@ nix flake check
 | `live-paths` | No installer module execs a fixed `/bin` or `/usr/bin` path |
 | `tui-wiring` | `run_ui` hands `tui.App` to every screen and reaches the shell fallback |
 | `tui-controls` | Text fields, lists, checkboxes, buttons and error focus work on a fake terminal |
+| `template-args` | A URL prepares its clone in place; the embedded template copies from the live input |
 | `flake-structure` | The vendored contract parser matches the template input |
 | `layout-plan` | The sector planner handles both modes, both firmwares, every swap choice and 4k sectors |
 | `settings` | Validation and JSON round-trip |

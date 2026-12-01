@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""A repository URL prepares its clone in place; the embedded template is copied."""
+
+import sys
+
+from oj_installer import paths, settings as settings_module, template
+
+FAILURES = []
+
+
+def check(name, condition, detail=""):
+    if not condition:
+        FAILURES.append("{}: {}".format(name, detail or "failed"))
+
+
+class Reporter:
+    def log(self, text):
+        pass
+
+
+def capture(settings):
+    calls = []
+    original_available = template.helper_available
+    original_run = template.run_template_app
+    template.helper_available = lambda staging, name: True
+    template.run_template_app = lambda staging, name, arguments: calls.append(
+        (staging, name, list(arguments))
+    )
+    try:
+        prepared = template.prepare_with_helper(
+            "/staging", settings, "/home/user/repos/nix-flake", "26.11", "hash", Reporter()
+        )
+    finally:
+        template.helper_available = original_available
+        template.run_template_app = original_run
+    return prepared, calls
+
+
+def main():
+    settings = settings_module.Settings(template_url="https://example.com/template")
+    prepared, calls = capture(settings)
+    check("a URL runs prepare-repo", prepared is True)
+    check("a URL runs prepare-repo once", len(calls) == 1, calls)
+    if calls:
+        arguments = calls[0][2]
+        check("a URL uses the staged root", arguments[:2] == ["--root", "/staging"], arguments)
+        check("a URL does not copy the template into itself",
+              "--template" not in arguments, arguments)
+        check("a URL passes the account", "--username" in arguments, arguments)
+
+    embedded = settings_module.Settings()
+    prepared, calls = capture(embedded)
+    check("the embedded template runs prepare-repo", prepared is True)
+    if calls:
+        arguments = calls[0][2]
+        check("the embedded template copies from the live input",
+              "--template" in arguments
+              and arguments[arguments.index("--template") + 1] == str(paths.LIVE_TEMPLATE),
+              arguments)
+
+    if FAILURES:
+        for failure in FAILURES:
+            print(failure, file=sys.stderr)
+        return 1
+    print("template-args: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

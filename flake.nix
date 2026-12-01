@@ -174,6 +174,16 @@
                   touch $out
                 '';
 
+            template-args =
+              pkgs.runCommand "check-template-args"
+                {
+                  nativeBuildInputs = [ python ];
+                }
+                ''
+                  PYTHONPATH=${./installer} ${python}/bin/python3 ${./tests/check-template-args.py}
+                  touch $out
+                '';
+
             flake-structure =
               pkgs.runCommand "check-flake-structure"
                 {
@@ -227,6 +237,7 @@
               echo ${self.checks.${system}.live-paths} >/dev/null
               echo ${self.checks.${system}.tui-wiring} >/dev/null
               echo ${self.checks.${system}.tui-controls} >/dev/null
+              echo ${self.checks.${system}.template-args} >/dev/null
               echo ${self.checks.${system}.flake-structure} >/dev/null
               echo ${self.checks.${system}.layout-plan} >/dev/null
               echo ${self.checks.${system}.settings} >/dev/null
