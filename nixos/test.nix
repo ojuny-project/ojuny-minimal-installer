@@ -15,7 +15,7 @@ let
     username = "user";
     fullname = "Test User";
     password = "ojuny-test";
-    shell = "zsh";
+    shell = "bash";
     firmware = "efi";
     disk = "/dev/vda";
     disk_mode = "erase";

@@ -231,6 +231,21 @@ def ensure_imports(
     return path
 
 
+def supports_shell(root, shell):
+    if shell == "bash":
+        return True
+    needle = "programs.{}.enable".format(shell)
+    for path in Path(root).rglob("*.nix"):
+        if any(part in (".git", "result", ".direnv") for part in path.parts):
+            continue
+        try:
+            if needle in read_text(path):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def _replace_once(text, pattern, replacement, label, required=False):
     result, count = re.subn(pattern, replacement, text, count=1)
     if count != 1 and required:
@@ -384,21 +399,35 @@ def ensure_multiboot(root, interactive=True, choice=None):
     return True
 
 
-def _host_block(hostname, clone_path):
-    return """  flake.nixosConfigurations.{hostname} = inputs.nixpkgs.lib.nixosSystem {{
-    system = "x86_64-linux";
-    modules = [
-      self.modules.nixos.host-imports
+def uses_update_gui(root):
+    for path in Path(root).rglob("*.nix"):
+        if any(part in (".git", "result", ".direnv") for part in path.parts):
+            continue
+        try:
+            if "simple-nix-update-gui" in read_text(path):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _host_block(hostname, clone_path, update_gui=True):
+    modules = "      self.modules.nixos.host-imports"
+    if update_gui:
+        modules += """
       ({{ lib, ... }}: {{
         services.simple-nix-update-gui.flakeUri = lib.mkDefault {flake_uri};
         services.simple-nix-update-gui.clonePath = lib.mkDefault {clone_path};
-      }})
+      }})""".format(
+            flake_uri=json.dumps("path:" + clone_path),
+            clone_path=json.dumps(clone_path),
+        )
+    return """  flake.nixosConfigurations.{hostname} = inputs.nixpkgs.lib.nixosSystem {{
+    system = "x86_64-linux";
+    modules = [
+{modules}
     ];
-  }};""".format(
-        hostname=hostname,
-        flake_uri=json.dumps("path:" + clone_path),
-        clone_path=json.dumps(clone_path),
-    )
+  }};""".format(hostname=hostname, modules=modules)
 
 
 def ensure_host(root, hostname, clone_path, interactive=True, choice=None, fallback_rel=None):
@@ -406,24 +435,26 @@ def ensure_host(root, hostname, clone_path, interactive=True, choice=None, fallb
     existing = select(
         find_host(root, hostname), "the {} host module".format(hostname), interactive, choice
     )
+    update_gui = uses_update_gui(root)
     if existing is not None:
         text = read_text(existing)
-        text = _replace_once(
-            text,
-            r'services\.simple-nix-update-gui\.flakeUri\s*=\s*lib\.mkDefault\s*"[^"]*";',
-            'services.simple-nix-update-gui.flakeUri = lib.mkDefault {};'.format(
-                json.dumps("path:" + clone_path)
-            ),
-            "update GUI flake URI",
-        )
-        text = _replace_once(
-            text,
-            r'services\.simple-nix-update-gui\.clonePath\s*=\s*lib\.mkDefault\s*"[^"]*";',
-            'services.simple-nix-update-gui.clonePath = lib.mkDefault {};'.format(
-                json.dumps(clone_path)
-            ),
-            "update GUI clone path",
-        )
+        if update_gui:
+            text = _replace_once(
+                text,
+                r'services\.simple-nix-update-gui\.flakeUri\s*=\s*lib\.mkDefault\s*"[^"]*";',
+                'services.simple-nix-update-gui.flakeUri = lib.mkDefault {};'.format(
+                    json.dumps("path:" + clone_path)
+                ),
+                "update GUI flake URI",
+            )
+            text = _replace_once(
+                text,
+                r'services\.simple-nix-update-gui\.clonePath\s*=\s*lib\.mkDefault\s*"[^"]*";',
+                'services.simple-nix-update-gui.clonePath = lib.mkDefault {};'.format(
+                    json.dumps(clone_path)
+                ),
+                "update GUI clone path",
+            )
         if "self.modules.nixos.host-imports" not in text:
             match = re.search(r"(?m)^(\s*)modules\s*=\s*\[", text)
             if match:
@@ -436,7 +467,7 @@ def ensure_host(root, hostname, clone_path, interactive=True, choice=None, fallb
         write_text(existing, text)
         return existing
 
-    block = _host_block(hostname, clone_path)
+    block = _host_block(hostname, clone_path, update_gui)
     path = Path(root) / fallback_rel
     if not path.exists():
         write_text(path, "{{ self, inputs, ... }}: {{\n\n{}\n\n}}\n".format(block))

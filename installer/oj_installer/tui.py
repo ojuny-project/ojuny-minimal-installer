@@ -105,12 +105,26 @@ class App:
             return "[x] yes" if field.get() else "[ ] no"
         return field.read()
 
+    def show_cursor(self, visible):
+        try:
+            curses.curs_set(1 if visible else 0)
+        except curses.error:
+            pass
+
     def draw_field(self, row, field, width, focused, editing=None):
-        marker = ">" if focused else " "
+        if editing is not None:
+            marker = "*"
+            marker_attr = curses.A_REVERSE | curses.A_BOLD
+        elif focused:
+            marker = ">"
+            marker_attr = curses.A_REVERSE
+        else:
+            marker = " "
+            marker_attr = 0
         label_width = min(26, max(12, width // 3))
         label = field.label[:label_width].ljust(label_width)
         attr = curses.A_BOLD if focused else 0
-        self.put(row, 2, marker, curses.A_REVERSE if focused else 0)
+        self.put(row, 2, marker, marker_attr)
         self.put(row, 3, label, attr)
         column = self.value_column(width)
         if editing is None:
@@ -122,7 +136,7 @@ class App:
         start = 0
         if len(shown) >= room:
             start = max(0, editing["cursor"] - room + 1)
-        self.put(row, column, shown[start:start + room], curses.A_REVERSE)
+        self.put(row, column, shown[start:start + room], curses.A_REVERSE | curses.A_BOLD)
 
     def draw_button(self, row, width, label):
         text = "[ {} ]".format(label)
@@ -184,6 +198,23 @@ class App:
             current = self.focused_field(fields, focus)
             if message:
                 self.put(help_row, 2, message[: width - 4], self.color(2) | curses.A_BOLD)
+            elif editing:
+                self.put(
+                    help_row,
+                    2,
+                    "editing   typing fills this field   enter accept   esc cancel",
+                    curses.A_DIM,
+                )
+            elif current and current.kind in ("text", "secret", "choice", "bool"):
+                hint = {
+                    "text": "enter to edit",
+                    "secret": "enter to edit",
+                    "choice": "enter opens the list",
+                    "bool": "enter or space toggles",
+                }[current.kind]
+                if current.help:
+                    hint = "{}   {}".format(current.help, hint)
+                self.put(help_row, 2, hint[: width - 4], curses.A_DIM)
             elif current and current.help:
                 self.put(help_row, 2, current.help[: width - 4], curses.A_DIM)
             elif current is None:
@@ -191,7 +222,11 @@ class App:
 
             action_focus = focus - len(fields) if focus >= len(fields) else None
             self.draw_actions(height - 2, width, action_focus)
-            self.footer(footer or "arrows move   enter edit or select   tab next   space toggle   q quit")
+            self.footer(
+                "typing edits   enter accept   esc cancel   ctrl-u clear"
+                if editing
+                else (footer or "arrows move   enter edit or select   tab next   space toggle   q quit")
+            )
 
             if editing:
                 field = fields[editing["index"]]
@@ -214,8 +249,10 @@ class App:
                     field.set("".join(editing["buffer"]))
                     editing = None
                     message = None
+                    self.show_cursor(False)
                 elif key == "\x1b":
                     editing = None
+                    self.show_cursor(False)
                 elif key in ("\x7f", "\b", curses.KEY_BACKSPACE):
                     if editing["cursor"] > 0:
                         del editing["buffer"][editing["cursor"] - 1]
@@ -274,6 +311,7 @@ class App:
                         "buffer": list(str(field.get())),
                         "cursor": len(str(field.get())),
                     }
+                    self.show_cursor(True)
                 elif field.kind == "choice":
                     chosen = self.choose(field.label, field.options,
                                          _index(str(field.get()), field.options))
@@ -423,7 +461,7 @@ class Reporter:
 
 
 def run_progress(app, title, worker, reporter):
-    """Run worker(reporter) in a thread and draw its progress.
+    """Run worker() in a thread and draw its progress.
 
     Returns (status, error) where status is 'done' or 'failed'.
     """
@@ -431,7 +469,7 @@ def run_progress(app, title, worker, reporter):
 
     def target():
         try:
-            worker(reporter)
+            worker()
         except BaseException as error:  # the engine must not kill the UI
             result["error"] = error
             reporter.log("ERROR: {}".format(error))

@@ -25,7 +25,7 @@ DEFAULT_KEYMAP = "us"
 DEFAULT_TIMEZONE = "UTC"
 DEFAULT_USERNAME = "user"
 DEFAULT_HOSTNAME = "ojuny"
-DEFAULT_SHELL = "zsh"
+DEFAULT_SHELL = "bash"
 SHELLS = ("zsh", "bash", "fish")
 
 MIN_RAM_BYTES = int(3.5 * 1024**3)

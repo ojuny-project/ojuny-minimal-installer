@@ -141,9 +141,6 @@ def system(app, settings):
                   lambda value: setattr(settings, "password", value)),
         tui.Field("confirm", "Repeat password", "secret", lambda: confirmation["value"],
                   lambda value: confirmation.__setitem__("value", value)),
-        tui.Field("shell", "Shell", "choice", lambda: settings.shell,
-                  lambda value: setattr(settings, "shell", value),
-                  list(paths.SHELLS)),
     ]
     error = None
     error_field = None

@@ -22,6 +22,7 @@ class FakeWindow:
         self.keys = []
         self.cursor = (0, 0)
         self.timeout_value = None
+        self.frames = []
 
     def keypad(self, flag):
         pass
@@ -40,7 +41,7 @@ class FakeWindow:
                 self.grid[row][column + offset] = character
 
     def refresh(self):
-        pass
+        self.frames.append([self.line(row) for row in range(self.height)])
 
     def move(self, row, column):
         self.cursor = (row, column)
@@ -92,6 +93,10 @@ def check_text_field():
     check("text is visible on its row", "hello" in window.line(5), window.line(5))
     check("text is not drawn on the footer row", "hello" not in window.line(window.height - 1),
           window.line(window.height - 1))
+    check("editing state is announced",
+          any("typing edits" in line for frame in window.frames for line in frame))
+    check("editing row is marked",
+          any(frame[5][2] == "*" for frame in window.frames if len(frame) > 5))
     check("continue returns next", result == "next", result)
 
 
@@ -184,6 +189,14 @@ def walk(function, keys, *arguments):
     return function(app, *arguments), window
 
 
+def check_run_progress():
+    window = FakeWindow()
+    app = tui.App(window)
+    reporter = tui.Reporter()
+    status, error = tui.run_progress(app, "Install", lambda: None, reporter)
+    check("run_progress calls a no-argument worker", status == "done", (status, error))
+
+
 def check_screens():
     settings = settings_module.Settings()
     settings.firmware = preflight.firmware_available()
@@ -198,7 +211,7 @@ def check_screens():
     password = list("password12")
     keys = [curses.KEY_DOWN] * 6 + [curses.KEY_ENTER] + password + ["\n"]
     keys += [curses.KEY_DOWN, curses.KEY_ENTER] + password + ["\n"]
-    keys += [curses.KEY_DOWN] * 3 + [curses.KEY_ENTER]
+    keys += [curses.KEY_DOWN] * 2 + [curses.KEY_ENTER]
     result, _ = walk(screens.system, keys, settings)
     check("system screen reaches Continue", result == "next", result)
 
@@ -217,6 +230,7 @@ def main():
     check_timezone_filter()
     check_buttons()
     check_error_focus()
+    check_run_progress()
     check_screens()
     if FAILURES:
         for failure in FAILURES:

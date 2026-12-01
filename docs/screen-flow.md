@@ -21,9 +21,12 @@ Every form screen ends with `Back`, `Continue` and `Quit`. Continue validates
 the screen; the first invalid field shows its error and receives focus. There
 are no letter navigation keys.
 
-A text field edits in place: the value stays on its row and the focused row is
-highlighted. `enter` accepts, `esc` cancels, `ctrl-u` clears, `home`, `end` and
-the arrows move the caret, `backspace` and `delete` remove characters.
+A text field edits in place: the value stays on its row. The focused row is
+marked with `>`; while the field is being edited the marker becomes `*`, the
+value is drawn bold and reversed, the hardware cursor sits in the field, and
+the footer reads `typing edits`. `enter` accepts, `esc` cancels, `ctrl-u`
+clears, `home`, `end` and the arrows move the caret, `backspace` and `delete`
+remove characters.
 
 A selection list opens on `enter`. Arrows move the selection, `enter` selects,
 `esc` cancels. A list with more than 12 entries shows a filter line; typing
@@ -43,8 +46,9 @@ A checkbox toggles with `enter` or `space`.
 3. Git origin. Optional origin URL and token for the installed configuration.
    Empty means no remote.
 4. System. Locale, console keymap, timezone, hostname, username, full name,
-   password, password confirmation, shell. The timezone is chosen from the
-   zone list and filtered by typing.
+   password and password confirmation. The timezone is chosen from the zone
+   list and filtered by typing. The installed account uses bash; the shell is
+   not selectable.
 5. Disk. Firmware, target disk, disk mode (`erase` or `free`), free space,
    filesystem, swap, LUKS2 root, passphrase, serial console, final action. The
    free-space row shows the largest region that fits the 30 GiB minimum.
