@@ -15,7 +15,7 @@ PHASES = (
     "preparing the template",
     "partitioning and formatting",
     "generating hardware",
-    "installing NixOS",
+    "installing Ojuny",
     "finishing the configuration",
     "unmounting",
 )

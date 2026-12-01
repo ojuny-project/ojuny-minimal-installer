@@ -143,7 +143,7 @@ def interface(app, settings):
 
     reporter = tui.Reporter()
     engine = Engine(settings, reporter)
-    status, error = tui.run_progress(app, "Installing NixOS", engine.run, reporter)
+    status, error = tui.run_progress(app, "Installing Ojuny", engine.run, reporter)
     if status != "done":
         app.message(
             "Installation failed",

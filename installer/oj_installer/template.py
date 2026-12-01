@@ -95,7 +95,7 @@ def state_version():
         match = re.match(r"(\d+\.\d+)", text)
         if match:
             return match.group(1)
-    raise TemplateError("could not determine the NixOS release")
+    raise TemplateError("could not determine the Ojuny release")
 
 
 def clean_flake(root):

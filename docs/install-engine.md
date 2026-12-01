@@ -26,7 +26,7 @@ timestamped line to `/tmp/ojuny-install.log`, which is copied to
    the `system-hardware` and `system-bootloader` modules, LUKS device lines are
    keyed by the encrypted parent UUID, the facter report is written, and the
    host imports module is updated.
-5. Installing NixOS. `nixos-install --no-root-passwd --root /mnt --flake
+5. Installing the system. `nixos-install --no-root-passwd --root /mnt --flake
    <staging>#<host>` streamed line by line. The progress screen counts
    completed phases and displays store activity.
 6. Finishing the configuration. The staging tree is copied to

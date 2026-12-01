@@ -11,6 +11,12 @@ filesystem tools, and mounting goes through `/mnt`.
 - Free mode: the largest unallocated region on the target disk that is at least
   30 GiB. It installs alongside existing systems and never resizes them.
 
+A disk with existing partitions is eligible in both modes. Erase mode wipes
+them. Free mode uses only the unallocated region, including on a disk that
+already holds a Windows ESP; the installer creates its own ESP and never writes
+next to `EFI/Microsoft`. A disk with a mounted partition is skipped until the
+partition is unmounted.
+
 ## Partitions
 
 | Role | Size | Type | Filesystem |

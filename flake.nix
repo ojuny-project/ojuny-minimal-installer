@@ -13,6 +13,11 @@
       url = "github:ojuny-project/ojuny-minimal-template";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    nix-cache-discovery = {
+      url = "github:ojuny-project/nix-cache-discovery";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -48,6 +53,15 @@
           ./nixos/tui-test.nix
         ];
       };
+
+      discoveryIso = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = { inherit inputs; };
+        modules = [
+          ./nixos/iso.nix
+          ./nixos/discovery.nix
+        ];
+      };
     in
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = [ system ];
@@ -64,6 +78,7 @@
             ojuny-minimal-iso = iso.config.system.build.isoImage;
             ojuny-minimal-iso-test = testIso.config.system.build.isoImage;
             ojuny-minimal-iso-tui-test = tuiTestIso.config.system.build.isoImage;
+            ojuny-minimal-iso-discovery = discoveryIso.config.system.build.isoImage;
           };
 
           apps.install = {
@@ -204,6 +219,16 @@
                   touch $out
                 '';
 
+            disk-candidates =
+              pkgs.runCommand "check-disk-candidates"
+                {
+                  nativeBuildInputs = [ python ];
+                }
+                ''
+                  PYTHONPATH=${./installer} ${python}/bin/python3 ${./tests/check-disk-candidates.py}
+                  touch $out
+                '';
+
             settings =
               pkgs.runCommand "check-settings"
                 {
@@ -229,6 +254,29 @@
                   touch $out
                 '';
 
+            discovery-iso-size =
+              pkgs.runCommand "check-discovery-iso-size"
+                {
+                  nativeBuildInputs = [ pkgs.coreutils ];
+                }
+                ''
+                  size=$(stat -c %s ${discoveryIso.config.system.build.isoImage}/iso/*.iso)
+                  echo "discovery ISO: $size bytes"
+                  test "$size" -le 1600000000 || {
+                    echo "discovery ISO exceeds 1.6 GB"
+                    exit 1
+                  }
+                  touch $out
+                '';
+
+            discovery-config = pkgs.runCommand "check-discovery-config" { } ''
+              test "${pkgs.lib.boolToString discoveryIso.config.services.nix-cache-discovery.enable}" = true
+              test "${toString discoveryIso.config.services.nix-cache-discovery.port}" = "5055"
+              test "${pkgs.lib.boolToString discoveryIso.config.services.nix-cache-discovery.exclusive}" = true
+              test "${pkgs.lib.concatStringsSep " " discoveryIso.config.nix.settings.substituters}" = "http://127.0.0.1:5055"
+              touch $out
+            '';
+
             default = pkgs.runCommand "check-default" { } ''
               echo ${self.checks.${system}.format} >/dev/null
               echo ${self.checks.${system}.python} >/dev/null
@@ -240,8 +288,11 @@
               echo ${self.checks.${system}.template-args} >/dev/null
               echo ${self.checks.${system}.flake-structure} >/dev/null
               echo ${self.checks.${system}.layout-plan} >/dev/null
+              echo ${self.checks.${system}.disk-candidates} >/dev/null
               echo ${self.checks.${system}.settings} >/dev/null
               echo ${self.checks.${system}.iso-size} >/dev/null
+              echo ${self.checks.${system}.discovery-iso-size} >/dev/null
+              echo ${self.checks.${system}.discovery-config} >/dev/null
               touch $out
             '';
           };
@@ -250,6 +301,7 @@
       flake = {
         hydraJobs = self.checks;
         nixosConfigurations.ojuny-minimal-iso = iso;
+        nixosConfigurations.ojuny-minimal-iso-discovery = discoveryIso;
       };
     };
 }

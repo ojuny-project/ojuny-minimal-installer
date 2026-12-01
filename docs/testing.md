@@ -18,8 +18,11 @@ nix flake check
 | `template-args` | A URL prepares its clone in place; the embedded template copies from the live input |
 | `flake-structure` | The vendored contract parser matches the template input |
 | `layout-plan` | The sector planner handles both modes, both firmwares, every swap choice and 4k sectors |
+| `disk-candidates` | Existing partitions are valid targets; mounted, small, USB, removable and live disks are skipped |
 | `settings` | Validation and JSON round-trip |
-| `iso-size` | The ISO stays under 1.6 GB and prints its size |
+| `iso-size` | The online ISO stays under 1.6 GB and prints its size |
+| `discovery-iso-size` | The discovery ISO stays under 1.6 GB and prints its size |
+| `discovery-config` | The discovery ISO enables the cache service and uses it as the only substituter |
 
 ## Preflight without installing
 

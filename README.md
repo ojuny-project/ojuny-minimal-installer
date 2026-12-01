@@ -1,15 +1,15 @@
 # ojuny-minimal-installer
 
 The reference terminal installer for Ojuny templates. It boots a console-only
-NixOS live ISO, installs any template that follows the Ojuny module contract,
+Ojuny live ISO, installs any template that follows the Ojuny module contract,
 and leaves an installed system that boots and runs.
 
 It is the companion to
 [ojuny-minimal-template](https://github.com/ojuny-project/ojuny-minimal-template)
 and the terminal counterpart of
 [ojuny-installer](https://github.com/ojuny-project/ojuny-installer), which is
-the Calamares path. This repository has one online ISO, no desktop
-environment, no discovery variant and no offline variant.
+the Calamares path. This repository has an online ISO and a discovery ISO, no
+desktop environment and no offline variant.
 
 > Status: the ISO builds at 1.39 GiB, `nix flake check` passes and the engine is
 > covered by the layout and settings checks. No hardware install has been
@@ -24,9 +24,10 @@ environment, no discovery variant and no offline variant.
 ## Build
 
 ```sh
-nix build .#ojuny-minimal-iso     # the live ISO
-nix run .#install                 # the installer on an existing NixOS system
-nix develop                       # python3, qemu, OVMF, formatters
+nix build .#ojuny-minimal-iso              # the online live ISO
+nix build .#ojuny-minimal-iso-discovery    # the LAN cache discovery ISO
+nix run .#install                          # the installer on an existing NixOS system
+nix develop                                # python3, qemu, OVMF, formatters
 ```
 
 Images land in `result/iso/*.iso`.
@@ -41,6 +42,12 @@ install a fork instead.
 The screens are Welcome, Template, Git origin, System, Disk, Summary, Progress
 and Finished. See [docs/screen-flow.md](docs/screen-flow.md) for the key map
 and every field.
+
+The discovery ISO runs `nix-cache-discovery` and sends every substitution
+through the local daemon. It discovers cache peers on the LAN and falls back to
+`cache.nixos.org`. Use it on machines that would otherwise build the template's
+source-built options themselves; without a reachable peer it behaves like the
+online ISO.
 
 The installed configuration is written to `/home/<user>/repos/nix-flake`,
 committed to git, with an optional origin. `~/ojuny-install.log` and

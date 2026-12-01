@@ -1,10 +1,13 @@
 # Limits
 
 - `x86_64-linux` only.
-- One online ISO. The installer needs network access for `nixos-install`.
-  There is no offline closure, no discovery cache, no persistent image and no
-  unattended product variant. `nixos/test.nix` is a test fixture, not a
-  supported image.
+- Two ISOs: the online installer and the discovery installer. The discovery
+  image runs `nix-cache-discovery` and uses the local daemon as its only
+  substituter. It needs a reachable LAN cache peer that holds the template
+  closures; without one it falls back to `cache.nixos.org` like the online
+  image. There is no offline closure, no persistent image and no unattended
+  product variant. `nixos/test.nix` and `nixos/tui-test.nix` are test fixtures,
+  not supported images.
 - Erase-disk and free-space installs only. The installer never shrinks a
   filesystem and never resizes NTFS. Shrink a Windows partition in Windows Disk
   Management before installing alongside it.

@@ -99,8 +99,10 @@ extra toolkit. Nine screens, keyboard only. Details are in
    the staged flake exposes them; the script behind the name is the template's
    choice. The generic path always exists and is used when an application is
    missing.
-6. There is no persistent image, unattended product variant, discovery cache or
-   offline closure.
+6. There is no persistent image, unattended product variant or offline closure.
+7. The discovery ISO runs `nix-cache-discovery` and uses the local daemon as its
+   only substituter. It needs a reachable LAN cache peer for the template
+   closures; otherwise it falls back to `cache.nixos.org`.
 
 ## Limits and non-goals
 

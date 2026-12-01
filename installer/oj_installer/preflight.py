@@ -156,9 +156,6 @@ def disk_candidates():
                 if any(child.get("mountpoints") or []):
                     reason = "contains a mounted partition"
                     break
-                if (child.get("fstype") or "").lower() == "vfat":
-                    reason = "contains an existing vfat partition"
-                    break
         if reason:
             skipped.append((path or node.get("name") or "unknown", reason))
             continue
