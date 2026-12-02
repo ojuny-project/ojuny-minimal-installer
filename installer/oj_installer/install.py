@@ -27,6 +27,25 @@ class InstallError(Exception):
     pass
 
 
+GIB = 1024**3
+
+
+def build_limits(memory=None, cpus=None):
+    """Cap build parallelism so a low-memory machine builds instead of dying."""
+    if memory is None:
+        memory = preflight.memory_bytes()
+    if cpus is None:
+        cpus = preflight.cpu_count()
+    cpus = max(1, cpus)
+    if memory < 8 * GIB:
+        return 1, 1
+    if memory < 24 * GIB:
+        return 1, min(2, cpus)
+    if memory < 48 * GIB:
+        return 1, min(4, cpus)
+    return max(1, min(2, cpus // 8)), min(4, cpus)
+
+
 def run(command, input_text=None, check=True):
     result = subprocess.run(
         command,
@@ -130,6 +149,14 @@ class Engine:
         raise InstallError("network is not available; connect a wired connection and retry")
 
     def nixos_install(self, staging, host):
+        memory = preflight.memory_bytes()
+        cpus = preflight.cpu_count()
+        jobs, cores = build_limits(memory, cpus)
+        self.log(
+            "build limits: max-jobs={} cores={} memory={:.1f} GiB cpus={}".format(
+                jobs, cores, memory / GIB, cpus
+            )
+        )
         self.log("installing {}#{}".format(staging, host))
         command = [
             "nixos-install",
@@ -141,6 +168,12 @@ class Engine:
             "--option",
             "build-dir",
             "/nix/var/nix/builds",
+            "--option",
+            "max-jobs",
+            str(jobs),
+            "--option",
+            "cores",
+            str(cores),
         ]
         process = subprocess.Popen(
             command,

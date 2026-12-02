@@ -26,7 +26,7 @@
     stalled-download-timeout = 600;
   };
 
-  isoImage.edition = lib.mkOverride 60 "minimal-discovery";
-  isoImage.volumeID = lib.mkOverride 60 "OJUNY_MINIMAL_DISCOVERY";
-  image.baseName = lib.mkOverride 60 "ojuny-minimal-discovery";
+  isoImage.edition = lib.mkOverride 40 "minimal-discovery";
+  isoImage.volumeID = lib.mkOverride 40 "OJUNY_MINIMAL_DISCOVERY";
+  image.baseName = lib.mkOverride 40 "ojuny-minimal-discovery";
 }

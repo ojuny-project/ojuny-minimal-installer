@@ -8,6 +8,11 @@
   image. There is no offline closure, no persistent image and no unattended
   product variant. `nixos/test.nix` and `nixos/tui-test.nix` are test fixtures,
   not supported images.
+- Build parallelism is capped from available memory: one Nix job, with one, two
+  or four cores depending on RAM. The online image keeps building instead of
+  being OOM-killed. A template with large source builds takes a long time on a
+  low-memory machine; the discovery image avoids the builds when a cache peer
+  has the closures.
 - Erase-disk and free-space installs only. The installer never shrinks a
   filesystem and never resizes NTFS. Shrink a Windows partition in Windows Disk
   Management before installing alongside it.

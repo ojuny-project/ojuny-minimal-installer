@@ -19,6 +19,7 @@ nix flake check
 | `flake-structure` | The vendored contract parser matches the template input |
 | `layout-plan` | The sector planner handles both modes, both firmwares, every swap choice and 4k sectors |
 | `disk-candidates` | Existing partitions are valid targets; mounted, small, USB, removable and live disks are skipped |
+| `build-limits` | Build parallelism is capped from RAM and CPU count and passed to `nixos-install` |
 | `settings` | Validation and JSON round-trip |
 | `iso-size` | The online ISO stays under 1.6 GB and prints its size |
 | `discovery-iso-size` | The discovery ISO stays under 1.6 GB and prints its size |

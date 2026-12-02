@@ -21,6 +21,11 @@ desktop environment and no offline variant.
 - 3.5 GB RAM, a 30 GB target disk and a wired network.
 - An 8 GB USB key for the ISO.
 
+The RAM minimum covers the installer and the minimal template. A template with
+large source builds needs much more time, not more parallelism: the online ISO
+caps builds from available RAM so the install runs slowly instead of being
+OOM-killed.
+
 ## Build
 
 ```sh
@@ -45,9 +50,13 @@ and every field.
 
 The discovery ISO runs `nix-cache-discovery` and sends every substitution
 through the local daemon. It discovers cache peers on the LAN and falls back to
-`cache.nixos.org`. Use it on machines that would otherwise build the template's
-source-built options themselves; without a reachable peer it behaves like the
-online ISO.
+`cache.nixos.org`. The online ISO keeps building under a memory-based cap; the
+discovery ISO avoids the builds when a peer holds the closures. Without a
+reachable peer it behaves like the online ISO.
+
+The cap is one Nix job with one, two or four cores depending on installed RAM,
+so a template with large source-built options can take a long time but is not
+OOM-killed.
 
 The installed configuration is written to `/home/<user>/repos/nix-flake`,
 committed to git, with an optional origin. `~/ojuny-install.log` and

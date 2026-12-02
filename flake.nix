@@ -229,6 +229,16 @@
                   touch $out
                 '';
 
+            build-limits =
+              pkgs.runCommand "check-build-limits"
+                {
+                  nativeBuildInputs = [ python ];
+                }
+                ''
+                  PYTHONPATH=${./installer} ${python}/bin/python3 ${./tests/check-build-limits.py}
+                  touch $out
+                '';
+
             settings =
               pkgs.runCommand "check-settings"
                 {
@@ -274,6 +284,9 @@
               test "${toString discoveryIso.config.services.nix-cache-discovery.port}" = "5055"
               test "${pkgs.lib.boolToString discoveryIso.config.services.nix-cache-discovery.exclusive}" = true
               test "${pkgs.lib.concatStringsSep " " discoveryIso.config.nix.settings.substituters}" = "http://127.0.0.1:5055"
+              test "${discoveryIso.config.image.baseName}" = "ojuny-minimal-discovery"
+              test "${discoveryIso.config.isoImage.edition}" = "minimal-discovery"
+              test "${discoveryIso.config.isoImage.volumeID}" = "OJUNY_MINIMAL_DISCOVERY"
               touch $out
             '';
 
@@ -289,6 +302,7 @@
               echo ${self.checks.${system}.flake-structure} >/dev/null
               echo ${self.checks.${system}.layout-plan} >/dev/null
               echo ${self.checks.${system}.disk-candidates} >/dev/null
+              echo ${self.checks.${system}.build-limits} >/dev/null
               echo ${self.checks.${system}.settings} >/dev/null
               echo ${self.checks.${system}.iso-size} >/dev/null
               echo ${self.checks.${system}.discovery-iso-size} >/dev/null
