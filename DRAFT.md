@@ -88,8 +88,9 @@ extra toolkit. Nine screens, keyboard only. Details are in
 ## Decisions
 
 1. Engine and TUI are Python 3 with the standard library only.
-2. The ISO base is `installation-cd-minimal.nix`; the desktop, Calamares, Qt,
-   plymouth and the debug SSH probe are not imported.
+2. The ISO base is `installation-cd-minimal.nix`; the desktop, Calamares, Qt
+   and plymouth are not imported. A temporary SSH probe (`nixos/debug.nix`,
+   removed before release) is imported for testing.
 3. Disks are planned on sectors: whole-disk erase or the largest free region of
    at least 30 GiB. The installer never shrinks a filesystem.
 4. Templates are a module source: the ISO's `ojuny-minimal-template` input by

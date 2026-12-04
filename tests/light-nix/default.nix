@@ -107,7 +107,9 @@ in
   );
 
   # INVENTORY: flake.1.2
-  flake-1-2 = checkStrEq "flake-nixpkgs-ref" lock.nodes.nixpkgs.original.ref "nixos-unstable";
+  flake-1-2 = checkStrEq "flake-nixpkgs-ref"
+    lock.nodes.${lock.nodes.root.inputs.nixpkgs}.original.ref
+    "nixos-unstable";
 
   # INVENTORY: flake.2.1
   flake-2-1 = checkBool "flake-systems" "per-system outputs are not exactly x86_64-linux" (
@@ -456,7 +458,7 @@ in
   iso-6-4 = checkJsonEq "iso-documentation" isoCfg.documentation.enable false;
 
   # INVENTORY: iso.6.5
-  iso-6-5 = checkJsonEq "iso-openssh" isoCfg.services.openssh.enable false;
+  iso-6-5 = checkJsonEq "iso-openssh" isoCfg.services.openssh.enable true;
 
   # INVENTORY: iso.6.6
   iso-6-6 = checkHas "iso-kernel-console" isoCfg.boot.kernelParams "console=tty0";
