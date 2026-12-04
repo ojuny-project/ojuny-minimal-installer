@@ -99,8 +99,14 @@ def check_text_field():
           window.line(window.height - 1))
     check("editing state is announced",
           any("typing edits" in line for frame in window.frames for line in frame))
+    check("focused text is boxed",
+          any(frame[5][2] == ">" and "[" in frame[5] and "]" in frame[5]
+              for frame in window.frames if len(frame) > 5))
     check("editing row is marked",
-          any(frame[5][2] == "*" for frame in window.frames if len(frame) > 5))
+          any(frame[5][2] == "E" for frame in window.frames if len(frame) > 5))
+    check("editing shows a blinking underscore",
+          any(frame[5][2] == "E" and "_" in frame[5]
+              for frame in window.frames if len(frame) > 5))
     check("continue returns next", result == "next", result)
 
 

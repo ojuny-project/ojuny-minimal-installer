@@ -41,6 +41,7 @@ class Field:
 
 class App:
     ACTIONS = (("back", "Back"), ("next", "Continue"), ("quit", "Quit"))
+    BLINK_MS = 500
 
     def __init__(self, stdscr):
         self.stdscr = stdscr
@@ -113,7 +114,7 @@ class App:
 
     def draw_field(self, row, field, width, focused, editing=None):
         if editing is not None:
-            marker = "*"
+            marker = "E"
             marker_attr = curses.A_REVERSE | curses.A_BOLD
         elif focused:
             marker = ">"
@@ -128,15 +129,26 @@ class App:
         self.put(row, 3, label, attr)
         column = self.value_column(width)
         if editing is None:
-            self.put(row, column, self.field_text(field), curses.A_REVERSE if focused else 0)
+            text = self.field_text(field)
+            if focused and field.kind in ("text", "secret"):
+                text = "[ {} ]".format(text)
+            self.put(row, column, text, curses.A_REVERSE if focused else 0)
             return
         text = editing["buffer"]
         shown = "*" * len(text) if field.secret else "".join(text)
         room = max(1, width - column - 1)
+        inner = max(1, room - 1)
         start = 0
-        if len(shown) >= room:
-            start = max(0, editing["cursor"] - room + 1)
-        self.put(row, column, shown[start:start + room], curses.A_REVERSE | curses.A_BOLD)
+        if len(shown) > inner:
+            start = max(0, editing["cursor"] - inner + 1)
+        visible = shown[start:start + inner]
+        caret = editing["cursor"] - start
+        if editing.get("blink"):
+            if 0 <= caret < len(visible):
+                visible = visible[:caret] + "_" + visible[caret + 1:]
+            else:
+                visible += "_"
+        self.put(row, column, visible, curses.A_REVERSE | curses.A_BOLD)
 
     def draw_button(self, row, width, label):
         text = "[ {} ]".format(label)
@@ -228,30 +240,26 @@ class App:
                 else (footer or "arrows move   enter edit or select   tab next   space toggle   q quit")
             )
 
-            if editing:
-                field = fields[editing["index"]]
-                column = self.value_column(width)
-                room = max(1, width - column - 1)
-                shown = "*" * len(editing["buffer"]) if field.secret else "".join(editing["buffer"])
-                start = max(0, editing["cursor"] - room + 1) if len(shown) >= room else 0
-                try:
-                    self.stdscr.move(
-                        first_row + editing["index"] - self.scroll,
-                        min(width - 2, column + editing["cursor"] - start),
-                    )
-                except curses.error:
-                    pass
             self.stdscr.refresh()
 
             if editing:
-                key = self.stdscr.get_wch()
+                field = fields[editing["index"]]
+                self.stdscr.timeout(self.BLINK_MS)
+                try:
+                    key = self.stdscr.get_wch()
+                except curses.error:
+                    editing["blink"] = not editing["blink"]
+                    continue
+                editing["blink"] = True
                 if key in ("\n", "\r", curses.KEY_ENTER):
                     field.set("".join(editing["buffer"]))
                     editing = None
                     message = None
+                    self.stdscr.timeout(-1)
                     self.show_cursor(False)
                 elif key == "\x1b":
                     editing = None
+                    self.stdscr.timeout(-1)
                     self.show_cursor(False)
                 elif key in ("\x7f", "\b", curses.KEY_BACKSPACE):
                     if editing["cursor"] > 0:
@@ -310,8 +318,9 @@ class App:
                         "index": focus,
                         "buffer": list(str(field.get())),
                         "cursor": len(str(field.get())),
+                        "blink": True,
                     }
-                    self.show_cursor(True)
+                    self.show_cursor(False)
                 elif field.kind == "choice":
                     chosen = self.choose(field.label, field.options,
                                          _index(str(field.get()), field.options))
