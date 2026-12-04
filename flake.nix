@@ -380,19 +380,29 @@
         };
 
       flake = {
-        hydraJobs.${system} = {
-          full = hydraPkgs.linkFarm "ojuny-minimal-installer-full" (
+        hydraJobs.${system} =
+          builtins.listToAttrs (
+            map (name: { name = name; value = self.packages.${system}.${name}; }) hydraPackageNames
+          )
+          // builtins.listToAttrs (
             map (name: {
-              name = "package-${name}";
-              path = self.packages.${system}.${name};
-            }) hydraPackageNames
-            ++ map (name: {
-              name = "nixos-${name}";
-              path = self.nixosConfigurations.${name}.config.system.build.toplevel;
+              name = "system-${name}";
+              value = self.nixosConfigurations.${name}.config.system.build.toplevel;
             }) hydraConfigNames
-          );
-          checks = self.checks.${system};
-        };
+          )
+          // {
+            full = hydraPkgs.linkFarm "ojuny-minimal-installer-full" (
+              map (name: {
+                name = "package-${name}";
+                path = self.packages.${system}.${name};
+              }) hydraPackageNames
+              ++ map (name: {
+                name = "nixos-${name}";
+                path = self.nixosConfigurations.${name}.config.system.build.toplevel;
+              }) hydraConfigNames
+            );
+            checks = self.checks.${system};
+          };
         nixosConfigurations.ojuny-minimal-iso = iso;
         nixosConfigurations.ojuny-minimal-iso-discovery = discoveryIso;
       };
