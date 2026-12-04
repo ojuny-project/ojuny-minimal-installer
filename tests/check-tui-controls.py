@@ -83,6 +83,10 @@ def to_continue(focus, fields):
     return [curses.KEY_DOWN] * (len(fields) + 1 - focus) + [curses.KEY_ENTER]
 
 
+# INVENTORY: tui.1.8
+# INVENTORY: tui.3.1
+# INVENTORY: tui.3.2
+# INVENTORY: checks.7.1
 def check_text_field():
     fields, state = text_fields()
     keys = [curses.KEY_ENTER, "h", "e", "l", "l", "o", "\n"]
@@ -100,6 +104,8 @@ def check_text_field():
     check("continue returns next", result == "next", result)
 
 
+# INVENTORY: tui.4.7
+# INVENTORY: checks.7.2
 def check_choice():
     fields, state = text_fields()
     keys = [curses.KEY_DOWN, curses.KEY_ENTER, curses.KEY_DOWN, "\n"]
@@ -111,6 +117,9 @@ def check_choice():
     check("choice continue returns next", result == "next", result)
 
 
+# INVENTORY: tui.5.1
+# INVENTORY: tui.5.3
+# INVENTORY: checks.7.3
 def check_checkbox():
     fields, state = text_fields()
     keys = [curses.KEY_DOWN, curses.KEY_DOWN, ord(" ")]
@@ -122,6 +131,8 @@ def check_checkbox():
     check("checkbox continue returns next", result == "next", result)
 
 
+# INVENTORY: tui.4.5
+# INVENTORY: checks.7.4
 def check_timezone_filter():
     zones = ["Africa/Cairo", "Asia/Tokyo", "Europe/Berlin", "Europe/Oslo",
              "America/New_York", "Australia/Sydney", "Pacific/Auckland",
@@ -140,6 +151,8 @@ def check_timezone_filter():
     check("timezone continue returns next", result == "next", result)
 
 
+# INVENTORY: tui.2.5
+# INVENTORY: checks.7.5
 def check_buttons():
     fields, state = text_fields()
     app, window = app_with([curses.KEY_DOWN] * 4 + [curses.KEY_ENTER])
@@ -148,6 +161,8 @@ def check_buttons():
     check("quit button returns quit", app.run_screen("Text", fields) == "quit")
 
 
+# INVENTORY: tui.5.5
+# INVENTORY: checks.7.6
 def check_error_focus():
     state = {"zone": "Europe/Oslo"}
     fields = [
@@ -189,6 +204,8 @@ def walk(function, keys, *arguments):
     return function(app, *arguments), window
 
 
+# INVENTORY: tui.7.6
+# INVENTORY: checks.7.7
 def check_run_progress():
     window = FakeWindow()
     app = tui.App(window)
@@ -197,17 +214,21 @@ def check_run_progress():
     check("run_progress calls a no-argument worker", status == "done", (status, error))
 
 
+# INVENTORY: checks.7.8
 def check_screens():
     settings = settings_module.Settings()
     settings.firmware = preflight.firmware_available()
     summary = fake_summary()
 
+    # INVENTORY: screens.2.7
     result, _ = walk(screens.template, [curses.KEY_DOWN] * 4 + [curses.KEY_ENTER], settings)
     check("template screen reaches Continue", result == "next", result)
 
+    # INVENTORY: screens.3.5
     result, _ = walk(screens.origin, [curses.KEY_DOWN] * 3 + [curses.KEY_ENTER], settings)
     check("origin screen reaches Continue", result == "next", result)
 
+    # INVENTORY: screens.4.7
     password = list("password12")
     keys = [curses.KEY_DOWN] * 6 + [curses.KEY_ENTER] + password + ["\n"]
     keys += [curses.KEY_DOWN, curses.KEY_ENTER] + password + ["\n"]
@@ -215,10 +236,12 @@ def check_screens():
     result, _ = walk(screens.system, keys, settings)
     check("system screen reaches Continue", result == "next", result)
 
+    # INVENTORY: screens.5.10
     result, _ = walk(screens.disk, [curses.KEY_DOWN] * 11 + [curses.KEY_ENTER],
                      settings, summary)
     check("disk screen reaches Continue", result == "next", result)
 
+    # INVENTORY: screens.6.10
     result, _ = walk(screens.summary, [curses.KEY_DOWN] * 19 + [curses.KEY_ENTER], settings)
     check("summary screen reaches Continue", result == "next", result)
 

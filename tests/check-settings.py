@@ -36,41 +36,60 @@ def base():
 
 
 def main():
+    # INVENTORY: settings.3.8
+    # INVENTORY: settings.5.6
+    # INVENTORY: checks.13.1
     record = base()
     check("valid settings", problems(record) == set(), str(problems(record)))
 
+    # INVENTORY: settings.3.1
+    # INVENTORY: settings.3.5
+    # INVENTORY: checks.13.2
     record = base()
     record.template_token = "token"
     check("token needs http", "template" in problems(record))
     check("token problem names the field", "template_token" in fields(record, "template"))
+    # INVENTORY: settings.3.4
     record.template_url = "git@example.com:x/y"
     check("token rejects ssh", "template" in problems(record))
 
+    # INVENTORY: settings.3.6
     record = base()
     record.origin_token = "token"
     check("origin token needs http", "origin" in problems(record))
 
+    # INVENTORY: settings.4.7
+    # INVENTORY: settings.4.12
+    # INVENTORY: checks.13.3
     record = base()
     record.username = "Root"
     check("username rules", "system" in problems(record))
+    # INVENTORY: settings.4.5
     record = base()
     record.hostname = "-bad"
     check("hostname rules", "system" in problems(record))
+    # INVENTORY: settings.4.10
     record = base()
     record.password = "short"
     check("password length", "system" in problems(record))
     check("password applies to every install", "password" in fields(record, "system"))
 
+    # INVENTORY: settings.4.3
     record = base()
     record.timezone = "No Such Zone"
     check("timezone rules", "system" in problems(record))
 
+    # INVENTORY: settings.5.1
+    # INVENTORY: settings.5.10
+    # INVENTORY: checks.13.4
     record = base()
     record.disk = ""
     check("disk required", "disk" in problems(record))
+    # INVENTORY: settings.5.3
     record = base()
     record.filesystem = "zfs"
     check("filesystem rules", "disk" in problems(record))
+    # INVENTORY: settings.5.5
     record = base()
     record.encrypt = True
     record.passphrase = "short"
@@ -78,14 +97,22 @@ def main():
     record.passphrase = "longenough"
     check("encryption valid", problems(record) == set(), str(problems(record)))
 
+    # INVENTORY: settings.5.7
+    # INVENTORY: checks.13.5
     record = base()
     check("firmware mismatch", "disk" in problems(record, firmware="bios"))
 
+    # INVENTORY: settings.7.1
+    # INVENTORY: checks.13.6
     record = base()
     record.template_url = "https://example.com/x"
     check("repository label", record.template_repository() == "https://example.com/x")
+    # INVENTORY: settings.7.2
     check("embedded label", base().template_repository() == "ojuny-minimal-template (embedded)")
 
+    # INVENTORY: settings.2.2
+    # INVENTORY: settings.2.3
+    # INVENTORY: checks.13.7
     record = base()
     record.fullname = "Test User"
     round_trip = settings_module.Settings.from_json(record.to_json())

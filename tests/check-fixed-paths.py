@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--root", default=".")
     arguments = parser.parse_args()
     root = Path(arguments.root).resolve()
+    # INVENTORY: checks.4.3
     targets = [
         path
         for path in (root / "installer").rglob("*")

@@ -49,6 +49,8 @@ def run_ui_with(screen, shell_events, window):
             setattr(owner, name, original)
 
 
+# INVENTORY: checks.6.1
+# INVENTORY: checks.6.2
 def check_window_wiring():
     window = FakeWindow()
     seen = {}
@@ -68,6 +70,7 @@ def check_window_wiring():
     check("run_ui drops to the shell", shell_events == ["shell"], shell_events)
 
 
+# INVENTORY: checks.6.3
 def check_screen_failure():
     window = FakeWindow()
     shell_events = []
@@ -85,6 +88,9 @@ def check_screen_failure():
           "the installer UI could not start" in output.getvalue(), output.getvalue())
 
 
+# INVENTORY: cli.5.7
+# INVENTORY: cli.5.10
+# INVENTORY: checks.6.4
 def check_shell_resolution():
     originals = [
         patch((main.shutil, "which"), lambda name: {"bash": "/fake/bin/bash"}.get(name)),
@@ -100,6 +106,8 @@ def check_shell_resolution():
           executed == [("/fake/bin/bash", ["/fake/bin/bash", "-i"])], executed)
 
 
+# INVENTORY: cli.5.8
+# INVENTORY: checks.6.5
 def check_shell_fallback():
     originals = [
         patch((main.shutil, "which"), lambda name: {"sh": "/fake/bin/sh"}.get(name)),
@@ -115,6 +123,8 @@ def check_shell_fallback():
           executed == [("/fake/bin/sh", ["/fake/bin/sh", "-i"])], executed)
 
 
+# INVENTORY: cli.5.9
+# INVENTORY: checks.6.6
 def check_missing_shell():
     originals = [
         patch((main.shutil, "which"), lambda name: None),

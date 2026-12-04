@@ -70,6 +70,7 @@
         { pkgs, ... }:
         let
           installer = pkgs.callPackage ./installer { };
+          lib = pkgs.lib;
           python = pkgs.python3;
         in
         {
@@ -117,6 +118,8 @@
           };
 
           checks = {
+            # INVENTORY: checks.1.1
+            # INVENTORY: checks.1.3
             format =
               pkgs.runCommand "check-format"
                 {
@@ -128,6 +131,8 @@
                   touch $out
                 '';
 
+            # INVENTORY: checks.2.1
+            # INVENTORY: checks.2.3
             python =
               pkgs.runCommand "check-python"
                 {
@@ -140,6 +145,9 @@
                   touch $out
                 '';
 
+            # INVENTORY: pkg.1.8
+            # INVENTORY: checks.3.1
+            # INVENTORY: checks.3.3
             installer-help =
               pkgs.runCommand "check-installer-help"
                 {
@@ -199,6 +207,7 @@
                   touch $out
                 '';
 
+            # INVENTORY: checks.9.1
             flake-structure =
               pkgs.runCommand "check-flake-structure"
                 {
@@ -249,6 +258,10 @@
                   touch $out
                 '';
 
+            # INVENTORY: flake.3.2
+            # INVENTORY: checks.14.1
+            # INVENTORY: checks.14.2
+            # INVENTORY: checks.14.4
             iso-size =
               pkgs.runCommand "check-iso-size"
                 {
@@ -264,6 +277,9 @@
                   touch $out
                 '';
 
+            # INVENTORY: flake.3.5
+            # INVENTORY: checks.15.1
+            # INVENTORY: checks.15.2
             discovery-iso-size =
               pkgs.runCommand "check-discovery-iso-size"
                 {
@@ -279,6 +295,21 @@
                   touch $out
                 '';
 
+            # INVENTORY: iso.8.1
+            # INVENTORY: iso.8.2
+            # INVENTORY: iso.8.3
+            # INVENTORY: iso.8.4
+            # INVENTORY: iso.8.10
+            # INVENTORY: iso.9.2
+            # INVENTORY: iso.9.3
+            # INVENTORY: iso.9.4
+            # INVENTORY: checks.16.1
+            # INVENTORY: checks.16.2
+            # INVENTORY: checks.16.3
+            # INVENTORY: checks.16.4
+            # INVENTORY: checks.16.5
+            # INVENTORY: checks.16.6
+            # INVENTORY: checks.16.7
             discovery-config = pkgs.runCommand "check-discovery-config" { } ''
               test "${pkgs.lib.boolToString discoveryIso.config.services.nix-cache-discovery.enable}" = true
               test "${toString discoveryIso.config.services.nix-cache-discovery.port}" = "5055"
@@ -290,6 +321,8 @@
               touch $out
             '';
 
+            # INVENTORY: checks.17.1
+            # INVENTORY: checks.17.3
             default = pkgs.runCommand "check-default" { } ''
               echo ${self.checks.${system}.format} >/dev/null
               echo ${self.checks.${system}.python} >/dev/null
@@ -309,7 +342,30 @@
               echo ${self.checks.${system}.discovery-config} >/dev/null
               touch $out
             '';
-          };
+          }
+          // (import ./tests/heavy-checks.nix {
+            inherit
+              pkgs
+              iso
+              testIso
+              tuiTestIso
+              ;
+          })
+          // (import ./tests/light-nix {
+            inherit
+              pkgs
+              lib
+              self
+              inputs
+              nixpkgs
+              system
+              iso
+              testIso
+              tuiTestIso
+              discoveryIso
+              installer
+              ;
+          });
         };
 
       flake = {

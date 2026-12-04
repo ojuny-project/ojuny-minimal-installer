@@ -84,14 +84,28 @@ def main():
     paths = {item["path"] for item in eligible}
     reasons = dict(skipped)
 
+    # INVENTORY: preflight.4.9
+    # INVENTORY: checks.11.1
     check("a disk with an existing ESP is eligible", "/dev/sda" in paths, paths)
+    # INVENTORY: preflight.4.10
+    # INVENTORY: checks.11.2
     check("a disk with existing data is eligible", "/dev/sde" in paths, paths)
+    # INVENTORY: preflight.4.8
+    # INVENTORY: checks.11.3
     check("a mounted partition is skipped",
           reasons.get("/dev/sdb") == "contains a mounted partition", reasons)
+    # INVENTORY: preflight.4.5
+    # INVENTORY: checks.11.4
     check("a small disk is skipped",
           reasons.get("/dev/sdc") == "smaller than 30 GiB", reasons)
+    # INVENTORY: preflight.4.4
+    # INVENTORY: checks.11.5
     check("a USB disk is skipped", reasons.get("/dev/sdd") == "USB or external", reasons)
+    # INVENTORY: preflight.4.2
+    # INVENTORY: checks.11.6
     check("a removable disk is skipped", reasons.get("/dev/sdf") == "removable", reasons)
+    # INVENTORY: preflight.4.6
+    # INVENTORY: checks.11.7
     check("the live medium is skipped", reasons.get("/dev/sdg") == "the live medium", reasons)
 
     if FAILURES:

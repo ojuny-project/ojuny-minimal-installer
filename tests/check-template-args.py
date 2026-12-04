@@ -37,6 +37,9 @@ def capture(settings):
 
 
 def main():
+    # INVENTORY: template.7.4
+    # INVENTORY: template.7.9
+    # INVENTORY: checks.8.1
     settings = settings_module.Settings(template_url="https://example.com/template")
     prepared, calls = capture(settings)
     check("a URL runs prepare-repo", prepared is True)
@@ -46,8 +49,11 @@ def main():
         check("a URL uses the staged root", arguments[:2] == ["--root", "/staging"], arguments)
         check("a URL does not copy the template into itself",
               "--template" not in arguments, arguments)
+        # INVENTORY: checks.8.3
         check("a URL passes the account", "--username" in arguments, arguments)
 
+    # INVENTORY: template.7.3
+    # INVENTORY: checks.8.2
     embedded = settings_module.Settings()
     prepared, calls = capture(embedded)
     check("the embedded template runs prepare-repo", prepared is True)
