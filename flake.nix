@@ -62,6 +62,17 @@
           ./nixos/discovery.nix
         ];
       };
+
+      hydraPkgs = nixpkgs.legacyPackages.${system};
+      hydraLib = nixpkgs.lib;
+      hydraPackageNames = builtins.attrNames (
+        hydraLib.filterAttrs (_: hydraLib.isDerivation) (self.packages.${system} or { })
+      );
+      hydraConfigNames = builtins.attrNames (
+        hydraLib.filterAttrs (_: config: (config.pkgs.stdenv.hostPlatform.system or null) == system) (
+          self.nixosConfigurations or { }
+        )
+      );
     in
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = [ system ];
@@ -369,7 +380,19 @@
         };
 
       flake = {
-        hydraJobs = self.checks;
+        hydraJobs.${system} = {
+          full = hydraPkgs.linkFarm "ojuny-minimal-installer-full" (
+            map (name: {
+              name = "package-${name}";
+              path = self.packages.${system}.${name};
+            }) hydraPackageNames
+            ++ map (name: {
+              name = "nixos-${name}";
+              path = self.nixosConfigurations.${name}.config.system.build.toplevel;
+            }) hydraConfigNames
+          );
+          checks = self.checks.${system};
+        };
         nixosConfigurations.ojuny-minimal-iso = iso;
         nixosConfigurations.ojuny-minimal-iso-discovery = discoveryIso;
       };

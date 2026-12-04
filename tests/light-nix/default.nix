@@ -21,16 +21,19 @@ let
 
   checkWith =
     extraInputs: name: script:
-    pkgs.runCommand "check-${name}" {
-      nativeBuildInputs = [
-        pkgs.coreutils
-        pkgs.gnugrep
-      ] ++ extraInputs;
-    } ''
-      set -eu
-      ${script}
-      touch $out
-    '';
+    pkgs.runCommand "check-${name}"
+      {
+        nativeBuildInputs = [
+          pkgs.coreutils
+          pkgs.gnugrep
+        ]
+        ++ extraInputs;
+      }
+      ''
+        set -eu
+        ${script}
+        touch $out
+      '';
 
   checkBool =
     name: label: value:
@@ -126,26 +129,28 @@ in
   );
 
   # INVENTORY: flake.2.5
-  flake-2-5 = checkBool "flake-discovery-fixture" "the discovery host does not enable the cache service" (
-    discoveryCfg.services.nix-cache-discovery.enable
-  );
+  flake-2-5 =
+    checkBool "flake-discovery-fixture" "the discovery host does not enable the cache service"
+      (discoveryCfg.services.nix-cache-discovery.enable);
 
   # INVENTORY: flake.2.6
   flake-2-6 = checkBool "flake-specialargs" "a nixosSystem does not receive the flake inputs" (
-    lib.all (
-      config:
-      let
-        configuredInputs = config._module.specialArgs.inputs;
-      in
-      configuredInputs ? nixpkgs
-      && configuredInputs ? ojuny-minimal-template
-      && configuredInputs ? nix-cache-discovery
-    ) [
-      iso
-      testIso
-      tuiTestIso
-      discoveryIso
-    ]
+    lib.all
+      (
+        config:
+        let
+          configuredInputs = config._module.specialArgs.inputs;
+        in
+        configuredInputs ? nixpkgs
+        && configuredInputs ? ojuny-minimal-template
+        && configuredInputs ? nix-cache-discovery
+      )
+      [
+        iso
+        testIso
+        tuiTestIso
+        discoveryIso
+      ]
   );
 
   # INVENTORY: flake.3.1
@@ -284,23 +289,29 @@ in
 
   # INVENTORY: flake.7.1
   flake-7-1 = checkBool "hydra-mirrors-checks" "hydraJobs names differ from checks names" (
-    builtins.attrNames self.hydraJobs.${system} == builtins.attrNames self.checks.${system}
+    builtins.attrNames self.hydraJobs.${system} == [
+      "checks"
+      "full"
+    ]
+    && builtins.attrNames self.hydraJobs.${system}.checks == builtins.attrNames self.checks.${system}
   );
 
   # INVENTORY: flake.7.2
   flake-7-2 = checkBool "hydra-format-python" "hydraJobs is missing format or python" (
-    self.hydraJobs.${system} ? format && self.hydraJobs.${system} ? python
+    self.hydraJobs.${system}.checks ? format && self.hydraJobs.${system}.checks ? python
   );
 
   # INVENTORY: flake.7.3
   flake-7-3 = checkBool "hydra-iso-sizes" "hydraJobs is missing an ISO size check" (
-    self.hydraJobs.${system} ? iso-size && self.hydraJobs.${system} ? discovery-iso-size
+    self.hydraJobs.${system}.checks ? iso-size && self.hydraJobs.${system}.checks ? discovery-iso-size
   );
 
   # INVENTORY: flake.7.4
   flake-7-4 = checkBool "hydra-no-hosts" "hydraJobs lists a host configuration" (
     !(self.hydraJobs.${system} ? ojuny-minimal-iso)
     && !(self.hydraJobs.${system} ? ojuny-minimal-iso-discovery)
+    && !(self.hydraJobs.${system}.checks ? ojuny-minimal-iso)
+    && !(self.hydraJobs.${system}.checks ? ojuny-minimal-iso-discovery)
   );
 
   # INVENTORY: pkg.1.1
@@ -348,10 +359,14 @@ in
   );
 
   # INVENTORY: iso.3.3
-  iso-3-3 = checkHas "iso-service-conflicts" isoCfg.systemd.services.ojuny-minimal-install.conflicts "getty@tty1.service";
+  iso-3-3 =
+    checkHas "iso-service-conflicts" isoCfg.systemd.services.ojuny-minimal-install.conflicts
+      "getty@tty1.service";
 
   # INVENTORY: iso.3.4
-  iso-3-4 = checkStrEq "iso-service-term" isoCfg.systemd.services.ojuny-minimal-install.environment.TERM "linux";
+  iso-3-4 =
+    checkStrEq "iso-service-term" isoCfg.systemd.services.ojuny-minimal-install.environment.TERM
+      "linux";
 
   # INVENTORY: iso.3.5
   iso-3-5 = checkBool "iso-service-type" "the installer service is not a persistent oneshot" (
@@ -368,19 +383,28 @@ in
   );
 
   # INVENTORY: iso.3.7
-  iso-3-7 = checkStrEq "iso-service-timeout" isoCfg.systemd.services.ojuny-minimal-install.serviceConfig.TimeoutStartSec "0";
+  iso-3-7 =
+    checkStrEq "iso-service-timeout"
+      isoCfg.systemd.services.ojuny-minimal-install.serviceConfig.TimeoutStartSec
+      "0";
 
   # INVENTORY: iso.3.8
-  iso-3-8 = checkStrEq "iso-service-exec" isoCfg.systemd.services.ojuny-minimal-install.serviceConfig.ExecStart "${installer}/bin/ojuny-install";
+  iso-3-8 =
+    checkStrEq "iso-service-exec" isoCfg.systemd.services.ojuny-minimal-install.serviceConfig.ExecStart
+      "${installer}/bin/ojuny-install";
 
   # INVENTORY: iso.4.1
-  iso-4-1 = checkBool "iso-experimental-features" "the live system does not enable nix-command and flakes" (
-    builtins.elem "nix-command" isoCfg.nix.settings.experimental-features
-    && builtins.elem "flakes" isoCfg.nix.settings.experimental-features
-  );
+  iso-4-1 =
+    checkBool "iso-experimental-features" "the live system does not enable nix-command and flakes"
+      (
+        builtins.elem "nix-command" isoCfg.nix.settings.experimental-features
+        && builtins.elem "flakes" isoCfg.nix.settings.experimental-features
+      );
 
   # INVENTORY: iso.4.2
-  iso-4-2 = checkStrEq "iso-template-source" isoCfg.environment.etc."ojuny/flake".source inputs.ojuny-minimal-template.outPath;
+  iso-4-2 =
+    checkStrEq "iso-template-source" isoCfg.environment.etc."ojuny/flake".source
+      inputs.ojuny-minimal-template.outPath;
 
   # INVENTORY: iso.4.3
   iso-4-3 = checkBool "iso-live-packages" "a live package is missing" (
@@ -398,32 +422,26 @@ in
   '';
 
   # INVENTORY: iso.5.1
-  iso-5-1 = checkStrEq "iso-template-revision"
-    isoCfg.environment.etc."ojuny/template-revision".text
-    (inputs.ojuny-minimal-template.rev or inputs.ojuny-minimal-template.dirtyRev or "unknown");
+  iso-5-1 = checkStrEq "iso-template-revision" isoCfg.environment.etc."ojuny/template-revision".text (
+    inputs.ojuny-minimal-template.rev or inputs.ojuny-minimal-template.dirtyRev or "unknown"
+  );
 
   # INVENTORY: iso.5.2
-  iso-5-2 = checkStrEq "iso-template-revision-rev"
-    (revisionFixture {
-      rev = "abc123";
-      outPath = "/fake";
-    })
-    "abc123";
+  iso-5-2 = checkStrEq "iso-template-revision-rev" (revisionFixture {
+    rev = "abc123";
+    outPath = "/fake";
+  }) "abc123";
 
   # INVENTORY: iso.5.3
-  iso-5-3 = checkStrEq "iso-template-revision-dirty"
-    (revisionFixture {
-      dirtyRev = "def456";
-      outPath = "/fake";
-    })
-    "def456";
+  iso-5-3 = checkStrEq "iso-template-revision-dirty" (revisionFixture {
+    dirtyRev = "def456";
+    outPath = "/fake";
+  }) "def456";
 
   # INVENTORY: iso.5.4
-  iso-5-4 = checkStrEq "iso-template-revision-none"
-    (revisionFixture {
-      outPath = "/fake";
-    })
-    "unknown";
+  iso-5-4 = checkStrEq "iso-template-revision-none" (revisionFixture {
+    outPath = "/fake";
+  }) "unknown";
 
   # INVENTORY: iso.6.1
   iso-6-1 = checkStrEq "iso-distro-name" isoCfg.system.nixos.distroName "Ojuny";
@@ -444,7 +462,9 @@ in
   iso-6-6 = checkHas "iso-kernel-console" isoCfg.boot.kernelParams "console=tty0";
 
   # INVENTORY: iso.7.1
-  iso-7-1 = checkHas "iso-eject-wantedby" isoCfg.systemd.services.ojuny-live-media-eject.wantedBy "final.target";
+  iso-7-1 =
+    checkHas "iso-eject-wantedby" isoCfg.systemd.services.ojuny-live-media-eject.wantedBy
+      "final.target";
 
   # INVENTORY: iso.7.2
   iso-7-2 = checkBool "iso-eject-ordering" "the eject unit ordering is wrong" (
@@ -454,7 +474,10 @@ in
   );
 
   # INVENTORY: iso.7.3
-  iso-7-3 = checkJsonEq "iso-eject-default-dependencies" isoCfg.systemd.services.ojuny-live-media-eject.unitConfig.DefaultDependencies false;
+  iso-7-3 =
+    checkJsonEq "iso-eject-default-dependencies"
+      isoCfg.systemd.services.ojuny-live-media-eject.unitConfig.DefaultDependencies
+      false;
 
   # INVENTORY: iso.7.4
   iso-7-4 = checkBool "iso-eject-service" "the eject service settings differ" (
@@ -471,29 +494,35 @@ in
   );
 
   # INVENTORY: iso.8.6
-  iso-8-6 = checkStrEq "iso-discovery-proxy-wait" discoveryCfg.services.nix-cache-discovery.proxy.wait 240;
+  iso-8-6 =
+    checkStrEq "iso-discovery-proxy-wait" discoveryCfg.services.nix-cache-discovery.proxy.wait
+      240;
 
   # INVENTORY: iso.8.7
   iso-8-7 = checkStrEq "iso-discovery-connect-timeout" discoveryCfg.nix.settings.connect-timeout 30;
 
   # INVENTORY: iso.8.8
-  iso-8-8 = checkStrEq "iso-discovery-download-attempts" discoveryCfg.nix.settings.download-attempts 10;
+  iso-8-8 =
+    checkStrEq "iso-discovery-download-attempts" discoveryCfg.nix.settings.download-attempts
+      10;
 
   # INVENTORY: iso.8.9
-  iso-8-9 = checkStrEq "iso-discovery-stalled-timeout" discoveryCfg.nix.settings.stalled-download-timeout 600;
+  iso-8-9 =
+    checkStrEq "iso-discovery-stalled-timeout" discoveryCfg.nix.settings.stalled-download-timeout
+      600;
 
   # INVENTORY: iso.9.1
   iso-9-1 = checkStrEq "iso-discovery-marker" discoveryCfg.environment.etc."ojuny/discovery".text "";
 
   # INVENTORY: iso.10.1
-  iso-10-1 = checkBool "iso-test-settings-json" "the scripted fixture settings are not a JSON object" (
-    builtins.isAttrs fixtureSettings
-  );
+  iso-10-1 =
+    checkBool "iso-test-settings-json" "the scripted fixture settings are not a JSON object"
+      (builtins.isAttrs fixtureSettings);
 
   # INVENTORY: iso.10.2
-  iso-10-2 = checkBool "iso-test-settings-values" "the scripted fixture hostname or username differs" (
-    fixtureSettings.hostname == "ojuny" && fixtureSettings.username == "user"
-  );
+  iso-10-2 =
+    checkBool "iso-test-settings-values" "the scripted fixture hostname or username differs"
+      (fixtureSettings.hostname == "ojuny" && fixtureSettings.username == "user");
 
   # INVENTORY: iso.10.3
   iso-10-3 = checkBool "iso-test-settings-disk" "the scripted fixture disk settings differ" (
@@ -545,23 +574,28 @@ in
   iso-11-5 = checkBool "iso-tui-service" "the tui fixture installer service differs" (
     tuiCfg.systemd.services.ojuny-minimal-install.serviceConfig.ExecStart
     == isoCfg.systemd.services.ojuny-minimal-install.serviceConfig.ExecStart
-    && tuiCfg.systemd.services.ojuny-minimal-install.environment
-    == isoCfg.systemd.services.ojuny-minimal-install.environment
+    &&
+      tuiCfg.systemd.services.ojuny-minimal-install.environment
+      == isoCfg.systemd.services.ojuny-minimal-install.environment
   );
 
   # INVENTORY: preflight.2.5
-  preflight-2-5 = checkWith [
-    installer
-    pkgs.systemd
-    pkgs.gnugrep
-  ] "preflight-check" ''
-    mkdir -p site
-    printf '%s\n' \
-      'import oj_installer.preflight as preflight' \
-      'preflight.block_report = lambda: {"blockdevices": []}' > site/sitecustomize.py
-    PYTHONPATH="$PWD/site" ${installer}/bin/ojuny-install --check > preflight.txt
-    grep -Fq 'missing commands: none' preflight.txt
-  '';
+  preflight-2-5 =
+    checkWith
+      [
+        installer
+        pkgs.systemd
+        pkgs.gnugrep
+      ]
+      "preflight-check"
+      ''
+        mkdir -p site
+        printf '%s\n' \
+          'import oj_installer.preflight as preflight' \
+          'preflight.block_report = lambda: {"blockdevices": []}' > site/sitecustomize.py
+        PYTHONPATH="$PWD/site" ${installer}/bin/ojuny-install --check > preflight.txt
+        grep -Fq 'missing commands: none' preflight.txt
+      '';
 
   # INVENTORY: checks.1.2
   checks-1-2 = checkWith [ pkgs.nixfmt ] "negative-format" ''
@@ -680,7 +714,9 @@ in
   # INVENTORY: checks.15.3
   checks-15-3 = checkBool "negative-discovery-iso-size" "the discovery ISO size guard is wrong" (
     let
-      command = builtins.unsafeDiscardStringContext self.checks.${system}.discovery-iso-size.drvAttrs.buildCommand;
+      command =
+        builtins.unsafeDiscardStringContext
+          self.checks.${system}.discovery-iso-size.drvAttrs.buildCommand;
     in
     lib.hasInfix "1600000000" command && lib.hasInfix "discovery ISO exceeds 1.6 GB" command
   );
@@ -713,9 +749,9 @@ in
   );
 
   # INVENTORY: integration.2.1
-  integration-2-1 = checkBool "integration-discovery-input" "the cache discovery input is not declared" (
-    lock.nodes ? nix-cache-discovery
-  );
+  integration-2-1 =
+    checkBool "integration-discovery-input" "the cache discovery input is not declared"
+      (lock.nodes ? nix-cache-discovery);
 
   # INVENTORY: integration.2.6
   integration-2-6 = checkWith [ pkgs.nix pkgs.gnugrep ] "installer-closure" ''
