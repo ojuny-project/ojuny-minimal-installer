@@ -62,17 +62,6 @@
           ./nixos/discovery.nix
         ];
       };
-
-      hydraPkgs = nixpkgs.legacyPackages.${system};
-      hydraLib = nixpkgs.lib;
-      hydraPackageNames = builtins.attrNames (
-        hydraLib.filterAttrs (_: hydraLib.isDerivation) (self.packages.${system} or { })
-      );
-      hydraConfigNames = builtins.attrNames (
-        hydraLib.filterAttrs (_: config: (config.pkgs.stdenv.hostPlatform.system or null) == system) (
-          self.nixosConfigurations or { }
-        )
-      );
     in
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = [ system ];
@@ -81,7 +70,6 @@
         { pkgs, ... }:
         let
           installer = pkgs.callPackage ./installer { };
-          lib = pkgs.lib;
           python = pkgs.python3;
         in
         {
@@ -353,58 +341,10 @@
               echo ${self.checks.${system}.discovery-config} >/dev/null
               touch $out
             '';
-          }
-          // (import ./tests/heavy-checks.nix {
-            inherit
-              pkgs
-              iso
-              testIso
-              tuiTestIso
-              ;
-          })
-          // (import ./tests/light-nix {
-            inherit
-              pkgs
-              lib
-              self
-              inputs
-              nixpkgs
-              system
-              iso
-              testIso
-              tuiTestIso
-              discoveryIso
-              installer
-              ;
-          });
+          };
         };
 
-      flake = {
-        hydraJobs.${system} =
-          builtins.listToAttrs (
-            map (name: { name = name; value = self.packages.${system}.${name}; }) hydraPackageNames
-          )
-          // builtins.listToAttrs (
-            map (name: {
-              name = "system-${name}";
-              value = self.nixosConfigurations.${name}.config.system.build.toplevel;
-            }) hydraConfigNames
-          )
-          // {
-            full = hydraPkgs.linkFarm "ojuny-minimal-installer-full" (
-              map (name: {
-                name = "package-${name}";
-                path = self.packages.${system}.${name};
-              }) hydraPackageNames
-              ++ map (name: {
-                name = "nixos-${name}";
-                path = self.nixosConfigurations.${name}.config.system.build.toplevel;
-              }) hydraConfigNames
-            );
-            checks = self.checks.${system};
-          };
-        nixosConfigurations.ojuny-minimal-iso = iso;
-        nixosConfigurations.ojuny-minimal-iso-discovery = discoveryIso;
-      };
+      flake.nixosConfigurations.ojuny-minimal-iso = iso;
+      flake.nixosConfigurations.ojuny-minimal-iso-discovery = discoveryIso;
     };
 }

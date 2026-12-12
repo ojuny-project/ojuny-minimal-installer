@@ -289,33 +289,6 @@ in
     && self.nixosConfigurations.ojuny-minimal-iso-discovery.config.nixpkgs.system == system
   );
 
-  # INVENTORY: flake.7.1
-  flake-7-1 = checkBool "hydra-mirrors-checks" "hydraJobs names differ from checks names" (
-    builtins.attrNames self.hydraJobs.${system} == [
-      "checks"
-      "full"
-    ]
-    && builtins.attrNames self.hydraJobs.${system}.checks == builtins.attrNames self.checks.${system}
-  );
-
-  # INVENTORY: flake.7.2
-  flake-7-2 = checkBool "hydra-format-python" "hydraJobs is missing format or python" (
-    self.hydraJobs.${system}.checks ? format && self.hydraJobs.${system}.checks ? python
-  );
-
-  # INVENTORY: flake.7.3
-  flake-7-3 = checkBool "hydra-iso-sizes" "hydraJobs is missing an ISO size check" (
-    self.hydraJobs.${system}.checks ? iso-size && self.hydraJobs.${system}.checks ? discovery-iso-size
-  );
-
-  # INVENTORY: flake.7.4
-  flake-7-4 = checkBool "hydra-no-hosts" "hydraJobs lists a host configuration" (
-    !(self.hydraJobs.${system} ? ojuny-minimal-iso)
-    && !(self.hydraJobs.${system} ? ojuny-minimal-iso-discovery)
-    && !(self.hydraJobs.${system}.checks ? ojuny-minimal-iso)
-    && !(self.hydraJobs.${system}.checks ? ojuny-minimal-iso-discovery)
-  );
-
   # INVENTORY: pkg.1.1
   pkg-1-1 = checkStrEq "package-name" installer.name "ojuny-install";
 
