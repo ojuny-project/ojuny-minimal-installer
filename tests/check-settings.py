@@ -102,6 +102,39 @@ def main():
     record = base()
     check("firmware mismatch", "disk" in problems(record, firmware="bios"))
 
+    # INVENTORY: settings.5.11
+    # INVENTORY: checks.13.8
+    record = base()
+    record.home_mode = "reformat"
+    record.home_disk = "/dev/vdb"
+    check("reformat home is valid", problems(record) == set(), str(problems(record)))
+    record.home_disk = ""
+    check("reformat needs a home disk", "home_disk" in fields(record, "disk"))
+    record.home_disk = "/dev/vda"
+    record.disk = "/dev/vda"
+    check("home disk must differ from the target disk",
+          "home_disk" in fields(record, "disk"))
+    record = base()
+    record.home_mode = "reformat"
+    record.home_disk = "/dev/vdb"
+    record.home_filesystem = "zfs"
+    check("home filesystem rules", "home_filesystem" in fields(record, "disk"))
+    # INVENTORY: settings.5.12
+    record = base()
+    record.home_mode = "existing"
+    record.home_partition = "/dev/vdb1"
+    check("existing home is valid", problems(record) == set(), str(problems(record)))
+    record.home_partition = ""
+    check("existing home needs a partition",
+          "home_partition" in fields(record, "disk"))
+    record.home_partition = "/dev/vda1"
+    record.disk = "/dev/vda"
+    check("existing home must not be on the target disk",
+          "home_partition" in fields(record, "disk"))
+    record = base()
+    record.home_mode = "bogus"
+    check("home mode rules", "home_mode" in fields(record, "disk"))
+
     # INVENTORY: settings.7.1
     # INVENTORY: checks.13.6
     record = base()

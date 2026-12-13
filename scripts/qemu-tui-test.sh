@@ -15,6 +15,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${1:-${TMPDIR:-/tmp}/ojuny-tui-test}"
 TUI_TIMEOUT="${TUI_TIMEOUT:-900}"
 TUI_QUIET_SECONDS="${TUI_QUIET_SECONDS:-15}"
+TUI_WITH_HOME="${TUI_WITH_HOME:-1}"
+DISK_SIZE="${TUI_DISK_SIZE:-40G}"
+HOME_DISK_SIZE="${TUI_HOME_DISK_SIZE:-20G}"
 
 mkdir -p "$WORK"
 RUN="$WORK/run-$(date +%Y%m%d-%H%M%S)"
@@ -32,6 +35,9 @@ fi
 
 OVMF="$(nix build nixpkgs#OVMF.fd --no-link --print-out-paths)"
 SERIAL_LOG="$RUN/tui-console.log"
+TARGET_DISK="$RUN/target.qcow2"
+
+qemu-img create -f qcow2 "$TARGET_DISK" "$DISK_SIZE" >/dev/null
 
 qemu_args=(
   -accel "${ACCEL:-kvm}"
@@ -43,7 +49,14 @@ qemu_args=(
   -drive "if=pflash,format=raw,readonly=on,file=$OVMF/FV/OVMF_CODE.fd"
   -netdev user,id=net0
   -device virtio-net-pci,netdev=net0
+  -drive "file=$TARGET_DISK,if=virtio"
 )
+
+if [[ "$TUI_WITH_HOME" == 1 ]]; then
+  HOME_DISK="$RUN/home.qcow2"
+  qemu-img create -f qcow2 "$HOME_DISK" "$HOME_DISK_SIZE" >/dev/null
+  qemu_args+=(-drive "file=$HOME_DISK,if=virtio")
+fi
 
 echo "booting $ISO"
 timeout "$TUI_TIMEOUT" qemu-system-x86_64 "${qemu_args[@]}" -serial "file:$SERIAL_LOG" \

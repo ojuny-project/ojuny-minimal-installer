@@ -3,10 +3,11 @@
   pkgs,
   inputs,
   ...
-}:
+}@args:
 
 let
   installer = pkgs.callPackage ../installer { };
+  home = args.home or null;
   template = inputs.ojuny-minimal-template;
   templateSystem = template.nixosConfigurations.ojuny.config.system.build;
 
@@ -23,12 +24,27 @@ let
     disk = "/dev/vda";
     disk_mode = "erase";
     filesystem = "ext4";
+    home_mode = "none";
+    home_disk = "";
+    home_partition = "";
+    home_filesystem = "ext4";
     swap = "none";
     encrypt = false;
     serial_console = true;
     clone_relative = "repos/nix-flake";
     final_action = "poweroff";
-  };
+  }
+  // (
+    if home == null then
+      { }
+    else
+      {
+        home_mode = home.mode or "none";
+        home_disk = home.disk or "";
+        home_partition = home.partition or "";
+        home_filesystem = home.filesystem or "ext4";
+      }
+  );
 in
 {
   # Test fixture: an ISO that installs without screens. It is not a product
@@ -52,20 +68,21 @@ in
   # Test fixture: the build sandbox has no network, so the ISO carries the
   # template system and every flake input. nixos-install then rebuilds only
   # the generated configuration instead of downloading the closure.
-  isoImage.storeContents = [
-    inputs.nixpkgs.outPath
-    template.outPath
-    template.inputs.flake-parts.outPath
-    template.inputs.import-tree.outPath
-    template.inputs.flake-parts.inputs.nixpkgs-lib.outPath
-    templateSystem.toplevel
-    pkgs.cpio
-    pkgs.gzip
-    pkgs.kmod
-    pkgs.makeInitrdNGTool
-    pkgs.xz
-    pkgs.zstd
-  ];
+  isoImage.storeContents =
+    [
+      inputs.nixpkgs.outPath
+      template.outPath
+      templateSystem.toplevel
+      template.apps.${pkgs.stdenv.hostPlatform.system}.prepare-repo.program
+      template.apps.${pkgs.stdenv.hostPlatform.system}.regenerate-hardware.program
+      pkgs.cpio
+      pkgs.gzip
+      pkgs.kmod
+      pkgs.makeInitrdNGTool
+      pkgs.xz
+      pkgs.zstd
+    ]
+    ++ lib.mapAttrsToList (_: input: input.outPath) template.inputs;
 
   nix.settings.substituters = lib.mkForce [ ];
 

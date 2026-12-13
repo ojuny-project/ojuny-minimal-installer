@@ -42,11 +42,28 @@ a half-written disk.
 LUKS2 wraps the root partition only. The mapper is always `cryptroot`; the
 passphrase is passed on standard input, never on the command line.
 
+## Optional home drive
+
+The home step is separate from the root layout. It runs after the root disk is
+mounted and before hardware generation.
+
+- `reformat`: the selected whole disk is wiped with `sgdisk --zap-all`, gets one
+  GPT partition of type `8300`, and is formatted as ext4, btrfs, xfs or f2fs.
+- `existing`: the selected partition is mounted read-write with its detected
+  filesystem and is never formatted.
+- `none`: no second device is used and `/home` stays on the root filesystem.
+
+The target disk, live medium, mounted devices, ESP, removable and USB disks are
+refused for reformat. Existing mode refuses the target disk, the ESP, mounted
+devices and unsupported filesystems. vfat, NTFS and LUKS are not accepted.
+
 ## Mount order
 
 1. root device (or `/dev/mapper/cryptroot`) at `/mnt`
 2. `@home` and `@nix` for btrfs
 3. the ESP at `/mnt/boot`
+4. the optional home device at `/mnt/home`
 
-`nixos-generate-config` then sees exactly the layout that the hardware module
-records.
+The external home mount covers a btrfs `@home` when both exist. The unused
+subvolume is harmless. `nixos-generate-config` then sees exactly the layout that
+the hardware module records, including `fileSystems."/home"`.

@@ -62,6 +62,23 @@ The installed configuration is written to `/home/<user>/repos/nix-flake`,
 committed to git, with an optional origin. `~/ojuny-install.log` and
 `~/install-report.json` are copied into the installed system.
 
+## A second drive for /home
+
+The Disk screen has an optional `Home drive` row:
+
+- `none` keeps `/home` on the root filesystem. This is the default.
+- `reformat` destroys a whole disk, writes one GPT partition and formats it as
+  ext4, btrfs, xfs or f2fs.
+- `existing` mounts an existing ext4, btrfs, xfs or f2fs partition without
+  formatting it.
+
+The target disk, the live medium, mounted devices, the ESP and removable or USB
+disks are refused. The home device is mounted at `/mnt/home` before hardware
+generation, so the installed hardware module records it, and the primary user
+directory is normalized to `/home/<user>` with mode `0700` and owner `1000:100`.
+An existing `/home` with several top-level directories and no matching username
+stops with a named error. There is no LUKS support for the home device.
+
 ## What the installer writes
 
 Only the generated modules the contract defines: system configuration, users,
@@ -72,9 +89,9 @@ Hand-written template pages are never edited. See
 ## Limits
 
 `x86_64-linux` only, online only, erase or free-space installs, no NTFS resize,
-no filesystem shrink, LUKS2 root only, no swap encryption, no secure boot
-enrollment, no Wi-Fi. Read [docs/limits.md](docs/limits.md) before reporting a
-missing feature.
+no filesystem shrink, LUKS2 root only, one optional home disk or partition, no
+home encryption, no swap encryption, no secure boot enrollment, no Wi-Fi. Read
+[docs/limits.md](docs/limits.md) before reporting a missing feature.
 
 ## Documentation
 

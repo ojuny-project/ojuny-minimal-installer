@@ -30,13 +30,16 @@ def disk(path, size, **extra):
     return node
 
 
-def partition(path, fstype, mountpoints):
-    return {
+def partition(path, fstype, mountpoints, **extra):
+    node = {
         "type": "part",
         "path": path,
         "fstype": fstype,
         "mountpoints": mountpoints,
+        "size": str(20 * GIB),
     }
+    node.update(extra)
+    return node
 
 
 def candidates(report, live=None):
@@ -52,6 +55,24 @@ def candidates(report, live=None):
     preflight.stable_disk_path = lambda path: path
     try:
         return preflight.disk_candidates()
+    finally:
+        for name, original in originals.items():
+            setattr(preflight, name, original)
+
+
+def home_candidates(report, target, live=None):
+    originals = {
+        "block_report": preflight.block_report,
+        "live_medium_disks": preflight.live_medium_disks,
+        "is_mounted": preflight.is_mounted,
+        "stable_disk_path": preflight.stable_disk_path,
+    }
+    preflight.block_report = lambda: report
+    preflight.live_medium_disks = lambda: set(live or [])
+    preflight.is_mounted = lambda path: False
+    preflight.stable_disk_path = lambda path: path
+    try:
+        return preflight.home_candidates(target)
     finally:
         for name, original in originals.items():
             setattr(preflight, name, original)
@@ -78,6 +99,17 @@ def main():
             disk("/dev/sde", 100 * GIB),
             disk("/dev/sdf", 100 * GIB, rm=True),
             disk("/dev/sdg", 100 * GIB),
+            disk(
+                "/dev/sdh",
+                100 * GIB,
+                children=[
+                    partition("/dev/sdh1", "ext4", []),
+                    partition("/dev/sdh2", "vfat", [],
+                              parttype="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"),
+                    partition("/dev/sdh3", "ext4", ["/mnt/data"]),
+                    partition("/dev/sdh4", "crypto_LUKS", []),
+                ],
+            ),
         ]
     }
     eligible, skipped = candidates(report, live=[os.path.realpath("/dev/sdg")])
@@ -107,6 +139,37 @@ def main():
     # INVENTORY: preflight.4.6
     # INVENTORY: checks.11.7
     check("the live medium is skipped", reasons.get("/dev/sdg") == "the live medium", reasons)
+
+    # INVENTORY: preflight.4.11
+    # INVENTORY: checks.11.8
+    whole, partitions = home_candidates(
+        report, "/dev/sda", live=[os.path.realpath("/dev/sdg")]
+    )
+    whole_paths = {item["path"] for item in whole}
+    check("a second whole disk is a home candidate", "/dev/sde" in whole_paths,
+          whole_paths)
+    check("the target disk is not a home candidate", "/dev/sda" not in whole_paths,
+          whole_paths)
+    check("a USB home disk is skipped", "/dev/sdd" not in whole_paths, whole_paths)
+    check("a removable home disk is skipped", "/dev/sdf" not in whole_paths,
+          whole_paths)
+    check("the live medium is not a home disk", "/dev/sdg" not in whole_paths,
+          whole_paths)
+    check("a disk with a mounted child is not a home disk", "/dev/sdb" not in whole_paths,
+          whole_paths)
+
+    # INVENTORY: preflight.4.12
+    # INVENTORY: checks.11.9
+    partition_paths = {item["path"] for item in partitions}
+    check("a supported partition is an existing home candidate",
+          partition_paths == {"/dev/sdh1"}, partition_paths)
+    check("the target disk partition is refused", "/dev/sda2" not in partition_paths,
+          partition_paths)
+    check("an ESP is refused", "/dev/sdh2" not in partition_paths, partition_paths)
+    check("a mounted partition is refused", "/dev/sdh3" not in partition_paths,
+          partition_paths)
+    check("an unsupported filesystem is refused", "/dev/sdh4" not in partition_paths,
+          partition_paths)
 
     if FAILURES:
         for failure in FAILURES:

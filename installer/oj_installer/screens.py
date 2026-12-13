@@ -4,6 +4,8 @@ Each screen edits one part of the settings record and validates only its own
 fields, so an error is shown where the bad value lives.
 """
 
+import subprocess
+
 from . import disk as disk_module
 from . import paths, preflight, settings as settings_module, tui
 
@@ -174,6 +176,87 @@ def disk(app, settings, summary):
         disk_options.append(label)
     by_label = {label: candidate for label, candidate in zip(disk_options, summary["disks"])}
 
+    home = {
+        "disks": [],
+        "partitions": [],
+        "disk_options": ["no eligible home disk"],
+        "partition_options": ["no eligible home partition"],
+        "disk_labels": {},
+        "partition_labels": {},
+    }
+
+    def current_home_disk():
+        for label, candidate in home["disk_labels"].items():
+            if candidate["path"] == settings.home_disk:
+                return label
+        return home["disk_options"][0]
+
+    def set_home_disk(label):
+        candidate = home["disk_labels"].get(label)
+        if candidate:
+            settings.home_disk = candidate["path"]
+
+    def current_home_partition():
+        for label, candidate in home["partition_labels"].items():
+            if candidate["path"] == settings.home_partition:
+                return label
+        return home["partition_options"][0]
+
+    def set_home_partition(label):
+        candidate = home["partition_labels"].get(label)
+        if candidate:
+            settings.home_partition = candidate["path"]
+
+    def ensure_home_disk():
+        paths_available = {candidate["path"] for candidate in home["disks"]}
+        if settings.home_disk not in paths_available:
+            settings.home_disk = home["disks"][0]["path"] if home["disks"] else ""
+
+    def ensure_home_partition():
+        paths_available = {candidate["path"] for candidate in home["partitions"]}
+        if settings.home_partition not in paths_available:
+            settings.home_partition = (
+                home["partitions"][0]["path"] if home["partitions"] else ""
+            )
+
+    def refresh_home():
+        try:
+            home["disks"], home["partitions"] = preflight.home_candidates(settings.disk)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            home["disks"], home["partitions"] = [], []
+        home["disk_labels"] = {
+            "{}  {:.0f} GiB  {}".format(
+                candidate["path"], candidate["size"] / 1024**3, candidate["model"]
+            ): candidate
+            for candidate in home["disks"]
+        }
+        home["partition_labels"] = {
+            "{}  {:.0f} GiB  {}".format(
+                candidate["path"], candidate["size"] / 1024**3, candidate["fstype"]
+            ): candidate
+            for candidate in home["partitions"]
+        }
+        home["disk_options"][:] = list(home["disk_labels"]) or ["no eligible home disk"]
+        home["partition_options"][:] = (
+            list(home["partition_labels"]) or ["no eligible home partition"]
+        )
+        if settings.home_mode == "reformat":
+            ensure_home_disk()
+        elif settings.home_mode == "existing":
+            ensure_home_partition()
+
+    def set_home_mode(value):
+        settings.home_mode = value
+        if value == "reformat":
+            settings.home_partition = ""
+            ensure_home_disk()
+        elif value == "existing":
+            settings.home_disk = ""
+            ensure_home_partition()
+        else:
+            settings.home_disk = ""
+            settings.home_partition = ""
+
     def current_disk():
         for label, candidate in by_label.items():
             if candidate["path"] == settings.disk:
@@ -186,9 +269,12 @@ def disk(app, settings, summary):
             settings.disk = candidate["path"]
             settings.extras["disk_real"] = candidate["real"]
             settings.extras["disk_size"] = candidate["size"]
+            refresh_home()
 
     if disk_options and not settings.disk:
         set_disk(disk_options[0])
+    else:
+        refresh_home()
 
     fields = [
         tui.Field("firmware", "Firmware", "choice", lambda: settings.firmware,
@@ -206,6 +292,21 @@ def disk(app, settings, summary):
         tui.Field("filesystem", "Filesystem", "choice", lambda: settings.filesystem,
                   lambda value: setattr(settings, "filesystem", value),
                   list(settings_module.FILESYSTEMS)),
+        tui.Field("home_mode", "Home drive", "choice", lambda: settings.home_mode,
+                  set_home_mode, list(settings_module.HOME_MODES),
+                  help="none keeps the root home; reformat wipes a whole disk"),
+        tui.Field("home_disk", "Home disk", "choice", current_home_disk, set_home_disk,
+                  home["disk_options"],
+                  visible=lambda: settings.home_mode == "reformat"),
+        tui.Field("home_partition", "Home partition", "choice",
+                  current_home_partition, set_home_partition,
+                  home["partition_options"],
+                  visible=lambda: settings.home_mode == "existing"),
+        tui.Field("home_filesystem", "Home filesystem", "choice",
+                  lambda: settings.home_filesystem,
+                  lambda value: setattr(settings, "home_filesystem", value),
+                  list(settings_module.FILESYSTEMS),
+                  visible=lambda: settings.home_mode == "reformat"),
         tui.Field("swap", "Swap", "choice", lambda: settings.swap,
                   lambda value: setattr(settings, "swap", value),
                   list(settings_module.SWAP_CHOICES)),
@@ -258,13 +359,26 @@ def summary(app, settings):
         ("Disk mode", settings.disk_mode),
         ("Region", "whole disk" if settings.disk_mode == "erase" else disk_module.describe_region(region)),
         ("Filesystem", settings.filesystem),
+        ("Home drive", settings.home_mode),
+        ("Home disk", settings.home_disk or "not selected"),
+        ("Home partition", settings.home_partition or "not selected"),
+        ("Home filesystem", settings.home_filesystem),
         ("Swap", settings.swap),
         ("Encryption", "LUKS2 root" if settings.encrypt else "none"),
         ("Serial console", "yes" if settings.serial_console else "no"),
         ("Finished", settings.final_action),
     ]
+
+    def row_visibility(label):
+        if label in ("Home disk", "Home filesystem"):
+            return lambda: settings.home_mode == "reformat"
+        if label == "Home partition":
+            return lambda: settings.home_mode == "existing"
+        return None
+
     fields = [
-        tui.Field("summary{}".format(index), label, "info", (lambda value=value: value))
+        tui.Field("summary{}".format(index), label, "info",
+                  (lambda value=value: value), visible=row_visibility(label))
         for index, (label, value) in enumerate(rows)
     ]
     return run_screen(

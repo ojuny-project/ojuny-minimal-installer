@@ -39,6 +39,7 @@ ALIGN_SECTORS = 2048
 NETWORK_CHECK_URL = ("cache.nixos.org", 443)
 
 REQUIRED_COMMANDS = (
+    "blkid",
     "btrfs",
     "cryptsetup",
     "efibootmgr",

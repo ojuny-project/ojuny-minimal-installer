@@ -183,6 +183,24 @@ def check_error_focus():
     check("error returns next", result == "next", result)
 
 
+# INVENTORY: tui.4.8
+# INVENTORY: checks.7.9
+def check_hidden_fields():
+    state = {"mode": "none"}
+    fields = [
+        tui.Field("mode", "Mode", "choice", lambda: state["mode"],
+                  lambda value: state.__setitem__("mode", value), ["none", "show"]),
+        tui.Field("hidden", "Hidden", "info", lambda: "secret",
+                  visible=lambda: state["mode"] == "show"),
+        tui.Field("last", "Last", "info", lambda: "last"),
+    ]
+    app, window = app_with([curses.KEY_DOWN] * 3 + [curses.KEY_ENTER])
+    result = app.run_screen("Visibility", fields)
+    check("hidden fields are skipped by navigation", result == "next", result)
+    check("hidden fields are not drawn",
+          not any("Hidden" in line for frame in window.frames for line in frame))
+
+
 def fake_summary():
     return {
         "model": "test machine",
@@ -243,13 +261,55 @@ def check_screens():
     check("system screen reaches Continue", result == "next", result)
 
     # INVENTORY: screens.5.10
-    result, _ = walk(screens.disk, [curses.KEY_DOWN] * 11 + [curses.KEY_ENTER],
+    result, _ = walk(screens.disk, [curses.KEY_DOWN] * 12 + [curses.KEY_ENTER],
                      settings, summary)
     check("disk screen reaches Continue", result == "next", result)
 
     # INVENTORY: screens.6.10
-    result, _ = walk(screens.summary, [curses.KEY_DOWN] * 19 + [curses.KEY_ENTER], settings)
+    result, _ = walk(screens.summary, [curses.KEY_DOWN] * 20 + [curses.KEY_ENTER], settings)
     check("summary screen reaches Continue", result == "next", result)
+
+
+# INVENTORY: screens.5.11
+# INVENTORY: checks.7.10
+def check_home_screens():
+    disks = [{
+        "path": "/dev/vdb",
+        "real": "/dev/vdb",
+        "size": 100 * 1024**3,
+        "model": "home disk",
+    }]
+    partitions = [{
+        "path": "/dev/vdc1",
+        "real": "/dev/vdc1",
+        "size": 100 * 1024**3,
+        "fstype": "ext4",
+        "label": "",
+        "disk": "/dev/vdc",
+    }]
+    original = preflight.home_candidates
+    preflight.home_candidates = lambda target: (disks, partitions)
+    try:
+        settings = settings_module.Settings()
+        settings.firmware = preflight.firmware_available()
+        settings.disk = "/dev/vda"
+        settings.home_mode = "reformat"
+        settings.home_disk = "/dev/vdb"
+        settings.home_filesystem = "ext4"
+        result, _ = walk(screens.disk, [curses.KEY_DOWN] * 14 + [curses.KEY_ENTER],
+                         settings, fake_summary())
+        check("reformat home disk screen reaches Continue", result == "next", result)
+
+        settings = settings_module.Settings()
+        settings.firmware = preflight.firmware_available()
+        settings.disk = "/dev/vda"
+        settings.home_mode = "existing"
+        settings.home_partition = "/dev/vdc1"
+        result, _ = walk(screens.disk, [curses.KEY_DOWN] * 13 + [curses.KEY_ENTER],
+                         settings, fake_summary())
+        check("existing home partition screen reaches Continue", result == "next", result)
+    finally:
+        preflight.home_candidates = original
 
 
 def main():
@@ -259,8 +319,10 @@ def main():
     check_timezone_filter()
     check_buttons()
     check_error_focus()
+    check_hidden_fields()
     check_run_progress()
     check_screens()
+    check_home_screens()
     if FAILURES:
         for failure in FAILURES:
             print(failure, file=sys.stderr)

@@ -115,7 +115,7 @@ def block_report():
                 "-J",
                 "-b",
                 "-o",
-                "NAME,PATH,TYPE,SIZE,RM,RO,TRAN,FSTYPE,MOUNTPOINTS,MODEL",
+                "NAME,PATH,TYPE,SIZE,RM,RO,TRAN,FSTYPE,MOUNTPOINTS,MODEL,PARTTYPE,LABEL",
             ]
         )
     )
@@ -168,6 +168,88 @@ def disk_candidates():
             }
         )
     return eligible, skipped
+
+
+HOME_FILESYSTEMS = ("ext4", "btrfs", "xfs", "f2fs")
+ESP_TYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+
+
+def _contains_mountpoints(node):
+    if any(node.get("mountpoints") or []):
+        return True
+    return any(_contains_mountpoints(child) for child in node.get("children") or [])
+
+
+def home_candidates(target_disk):
+    """Return (whole_disks, partitions) that are safe for the home step.
+
+    Whole disks are eligible for reformat. Supported partitions are eligible
+    for existing mode. The target disk, the live medium, removable/USB disks,
+    mounted devices, the ESP and unsupported filesystems are excluded.
+    """
+    report = block_report()
+    live = live_medium_disks()
+    target = os.path.realpath(target_disk) if target_disk else ""
+    disks = []
+    partitions = []
+
+    for node in report.get("blockdevices", []):
+        if node.get("type") != "disk":
+            continue
+        path = node.get("path") or ""
+        real = os.path.realpath(path)
+        size = int(node.get("size") or 0)
+        disk_reason = None
+        if node.get("rm"):
+            disk_reason = "removable"
+        elif node.get("ro"):
+            disk_reason = "read-only"
+        elif (node.get("tran") or "").lower() == "usb":
+            disk_reason = "USB or external"
+        elif real in live:
+            disk_reason = "the live medium"
+        elif real == target:
+            disk_reason = "the target disk"
+        elif size <= 0:
+            disk_reason = "unknown size"
+        elif is_mounted(path) or _contains_mountpoints(node):
+            disk_reason = "mounted"
+        if disk_reason is None:
+            disks.append(
+                {
+                    "path": stable_disk_path(path),
+                    "real": real,
+                    "size": size,
+                    "model": (node.get("model") or "unknown").strip(),
+                }
+            )
+
+        for child in _children(node):
+            if child.get("type") != "part":
+                continue
+            part_path = child.get("path") or ""
+            if not part_path:
+                continue
+            filesystem = (child.get("fstype") or "").lower()
+            if filesystem not in HOME_FILESYSTEMS:
+                continue
+            if real == target or real in live:
+                continue
+            if is_mounted(part_path) or any(child.get("mountpoints") or []):
+                continue
+            if (child.get("parttype") or "").lower() == ESP_TYPE:
+                continue
+            partitions.append(
+                {
+                    "path": part_path,
+                    "real": os.path.realpath(part_path),
+                    "size": int(child.get("size") or 0),
+                    "fstype": filesystem,
+                    "label": child.get("label") or "",
+                    "disk": node.get("path") or "",
+                }
+            )
+    return disks, partitions
 
 
 def free_regions(disk):

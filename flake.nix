@@ -54,6 +54,38 @@
         ];
       };
 
+      testHomeReformatIso = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = {
+          inherit inputs;
+          home = {
+            mode = "reformat";
+            disk = "/dev/vdb";
+            filesystem = "ext4";
+          };
+        };
+        modules = [
+          ./nixos/iso.nix
+          ./nixos/test.nix
+        ];
+      };
+
+      testHomeExistingIso = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = {
+          inherit inputs;
+          home = {
+            mode = "existing";
+            partition = "/dev/vdb1";
+            filesystem = "ext4";
+          };
+        };
+        modules = [
+          ./nixos/iso.nix
+          ./nixos/test.nix
+        ];
+      };
+
       discoveryIso = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit inputs; };
@@ -78,6 +110,8 @@
             ojuny-minimal-iso = iso.config.system.build.isoImage;
             ojuny-minimal-iso-test = testIso.config.system.build.isoImage;
             ojuny-minimal-iso-tui-test = tuiTestIso.config.system.build.isoImage;
+            ojuny-minimal-iso-test-home-reformat = testHomeReformatIso.config.system.build.isoImage;
+            ojuny-minimal-iso-test-home-existing = testHomeExistingIso.config.system.build.isoImage;
             ojuny-minimal-iso-discovery = discoveryIso.config.system.build.isoImage;
           };
 
@@ -257,6 +291,16 @@
                   touch $out
                 '';
 
+            home =
+              pkgs.runCommand "check-home"
+                {
+                  nativeBuildInputs = [ python ];
+                }
+                ''
+                  PYTHONPATH=${./installer} ${python}/bin/python3 ${./tests/check-home.py}
+                  touch $out
+                '';
+
             # INVENTORY: flake.3.2
             # INVENTORY: checks.14.1
             # INVENTORY: checks.14.2
@@ -336,6 +380,7 @@
               echo ${self.checks.${system}.disk-candidates} >/dev/null
               echo ${self.checks.${system}.build-limits} >/dev/null
               echo ${self.checks.${system}.settings} >/dev/null
+              echo ${self.checks.${system}.home} >/dev/null
               echo ${self.checks.${system}.iso-size} >/dev/null
               echo ${self.checks.${system}.discovery-iso-size} >/dev/null
               echo ${self.checks.${system}.discovery-config} >/dev/null

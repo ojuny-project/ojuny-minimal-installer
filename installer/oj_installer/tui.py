@@ -18,7 +18,7 @@ class Abort(Exception):
 
 class Field:
     def __init__(self, key, label, kind="text", get=None, set=None, options=None,
-                 help="", secret=False):
+                 help="", secret=False, visible=None):
         if kind not in ("text", "secret", "choice", "bool", "info"):
             raise ValueError("unknown field kind: {}".format(kind))
         self.key = key
@@ -29,6 +29,10 @@ class Field:
         self.options = options or []
         self.help = help
         self.secret = secret or kind == "secret"
+        self.visible = visible
+
+    def is_visible(self):
+        return self.visible() if self.visible else True
 
     def read(self):
         value = self.get()
@@ -172,32 +176,36 @@ class App:
     def run_screen(self, title, fields, subtitle=None, error=None, error_field=None,
                    footer=None):
         """Draw the controls and return 'next', 'back' or 'quit'."""
-        total = len(fields) + len(self.ACTIONS)
+        active = [field for field in fields if field.is_visible()]
         focus = 0
-        for index, field in enumerate(fields):
+        for index, field in enumerate(active):
             if error_field and field.key == error_field:
                 focus = index
                 break
-        if not fields:
-            focus = len(fields) + 1
+        if not active:
+            focus = len(active) + 1
         self.scroll = max(0, focus - 1)
         message = error
         editing = None
 
         while True:
+            active = [field for field in fields if field.is_visible()]
+            total = len(active) + len(self.ACTIONS)
+            if focus >= total:
+                focus = total - 1
             height, width = self.frame(title, subtitle)
             first_row = 5
             visible = max(1, height - first_row - 3)
-            selected = min(focus, len(fields) - 1) if fields else 0
-            if fields:
+            selected = min(focus, len(active) - 1) if active else 0
+            if active:
                 if selected < self.scroll:
                     self.scroll = selected
                 elif selected >= self.scroll + visible:
                     self.scroll = selected - visible + 1
                 for offset, index in enumerate(
-                    range(self.scroll, min(len(fields), self.scroll + visible))
+                    range(self.scroll, min(len(active), self.scroll + visible))
                 ):
-                    field = fields[index]
+                    field = active[index]
                     self.draw_field(
                         first_row + offset,
                         field,
@@ -207,7 +215,7 @@ class App:
                     )
 
             help_row = height - 3
-            current = self.focused_field(fields, focus)
+            current = self.focused_field(active, focus)
             if message:
                 self.put(help_row, 2, message[: width - 4], self.color(2) | curses.A_BOLD)
             elif editing:
@@ -232,7 +240,7 @@ class App:
             elif current is None:
                 self.put(help_row, 2, "enter activates the focused button", curses.A_DIM)
 
-            action_focus = focus - len(fields) if focus >= len(fields) else None
+            action_focus = focus - len(active) if focus >= len(active) else None
             self.draw_actions(height - 2, width, action_focus)
             self.footer(
                 "typing edits   enter accept   esc cancel   ctrl-u clear"
@@ -243,7 +251,7 @@ class App:
             self.stdscr.refresh()
 
             if editing:
-                field = fields[editing["index"]]
+                field = active[editing["index"]]
                 self.stdscr.timeout(self.BLINK_MS)
                 try:
                     key = self.stdscr.get_wch()
@@ -297,22 +305,22 @@ class App:
                 focus = (focus + 1) % total
                 message = None
                 continue
-            if key in (curses.KEY_LEFT, curses.KEY_RIGHT) and focus >= len(fields):
-                action = focus - len(fields)
+            if key in (curses.KEY_LEFT, curses.KEY_RIGHT) and focus >= len(active):
+                action = focus - len(active)
                 action = (action + (-1 if key == curses.KEY_LEFT else 1)) % len(self.ACTIONS)
-                focus = len(fields) + action
+                focus = len(active) + action
                 message = None
                 continue
             if key in (ord("q"), 3):
                 return "quit"
 
-            field = self.focused_field(fields, focus)
+            field = self.focused_field(active, focus)
             if key in (curses.KEY_ENTER, 10, 13) or (
                 key == ord(" ") and (field is None or field.kind == "bool")
             ):
                 message = None
                 if field is None:
-                    return self.ACTIONS[focus - len(fields)][0]
+                    return self.ACTIONS[focus - len(active)][0]
                 if field.kind in ("text", "secret"):
                     editing = {
                         "index": focus,

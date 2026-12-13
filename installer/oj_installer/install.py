@@ -8,12 +8,13 @@ import re
 import subprocess
 import time
 
-from . import disk, hardware, paths, preflight, postinstall, template
+from . import disk, hardware, home, paths, preflight, postinstall, template
 
 PHASES = (
     "checking the target",
     "preparing the template",
     "partitioning and formatting",
+    "preparing the home filesystem",
     "generating hardware",
     "installing Ojuny",
     "finishing the configuration",
@@ -108,18 +109,22 @@ class Engine:
         disk.prepare(settings, self.reporter)
 
         self.phase(3)
+        home.prepare(settings, self.reporter)
+        home.normalize(settings, self.reporter)
+
+        self.phase(4)
         hardware.prepare(staging, settings, self.reporter)
 
         template.git_init(staging, "Initial Ojuny configuration")
-        self.phase(4)
+        self.phase(5)
         self.settings.extras["boot_order_before"] = self.boot_order()
         self.nixos_install(staging, host)
         self.restore_boot_order()
 
-        self.phase(5)
+        self.phase(6)
         postinstall.finish(self, staging, host)
 
-        self.phase(6)
+        self.phase(7)
         disk.unmount()
         self.log("installation finished")
         self.reporter.advance(self.total_phases, self.total_phases)

@@ -1,6 +1,6 @@
 # Install engine
 
-`installer/oj_installer/install.py` runs seven phases. Each phase writes a
+`installer/oj_installer/install.py` runs eight phases. Each phase writes a
 timestamped line to `/tmp/ojuny-install.log`, which is copied to
 `~/ojuny-install.log` in the installed system.
 
@@ -21,20 +21,30 @@ timestamped line to `/tmp/ojuny-install.log`, which is copied to
      with the account, hostname, locale, keymap, timezone and state version
      instead of writing those modules itself.
 3. Partitioning and formatting. See `docs/disk-layout.md`.
-4. Generating hardware. `nixos-generate-config --root /mnt`, or the staged
+4. Preparing the home filesystem. `home.prepare` reformats the selected whole
+   disk or mounts the selected existing partition at `/mnt/home`.
+   `home.normalize` then ignores `lost+found` and hidden directories, keeps or
+   renames the single real user directory, creates `/home/<user>` when empty,
+   sets mode `0700`, and recursively sets ownership to the installed uid/gid
+   (`1000:100` before the account exists). A home with several directories and
+   no match stops with a named error. The mount must exist before hardware
+   generation so the generated module records `fileSystems."/home"`.
+5. Generating hardware. `nixos-generate-config --root /mnt`, or the staged
    flake's `regenerate-hardware` application when it exposes one. The result is written as
    the `system-hardware` and `system-bootloader` modules, LUKS device lines are
    keyed by the encrypted parent UUID, the facter report is written, and the
    host imports module is updated.
-5. Installing the system. `nixos-install --no-root-passwd --root /mnt --flake
+6. Installing the system. `nixos-install --no-root-passwd --root /mnt --flake
    <staging>#<host>` streamed line by line. The progress screen counts
    completed phases and displays store activity.
-6. Finishing the configuration. The staging tree is copied to
+7. Finishing the configuration. The staging tree is copied to
    `/mnt/home/<user>/repos/nix-flake`; it was already committed to git before
    `nixos-install`, so the copy keeps that history. The optional origin and
    credential helper are set, the settings GUI config is written, the home tree
-   is handed to the user, and the log and report are copied.
-7. Unmounting and syncing.
+   is handed to the user, and the log and report are copied. The report records
+   the home mode, disk, partition and filesystem.
+8. Unmounting and syncing. The recursive unmount removes the external home
+   mount with the rest of the target tree.
 
 On UEFI the engine snapshots `efibootmgr` before `nixos-install`, restores the
 recorded `BootOrder` afterwards, then moves `Linux Boot Manager` above the

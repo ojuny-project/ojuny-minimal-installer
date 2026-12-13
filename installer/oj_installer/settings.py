@@ -1,13 +1,15 @@
 """The one settings record shared by the TUI, the engine and scripted runs."""
 
 import json
+import os
 import re
 import zoneinfo
 from dataclasses import asdict, dataclass, field, fields
 
-from . import paths
+from . import home as home_module, paths
 
 FILESYSTEMS = ("ext4", "btrfs", "xfs", "f2fs")
+HOME_MODES = home_module.HOME_MODES
 SWAP_CHOICES = ("none", "small", "suspend")
 DISK_MODES = ("erase", "free")
 FIRMWARE_CHOICES = ("efi", "bios")
@@ -44,6 +46,10 @@ class Settings:
     disk_free_start: int = 0
     disk_free_end: int = 0
     filesystem: str = "ext4"
+    home_mode: str = "none"
+    home_disk: str = ""
+    home_partition: str = ""
+    home_filesystem: str = "ext4"
     swap: str = "none"
     encrypt: bool = False
     passphrase: str = ""
@@ -93,6 +99,22 @@ def timezone_names():
 def _require(problems, screen, condition, message, field=None):
     if not condition:
         problems.append({"screen": screen, "message": message, "field": field})
+
+
+def _on_target_disk(device, disk):
+    """True when device is the disk or one of its partitions."""
+    if not device or not disk:
+        return False
+    real_device = os.path.realpath(device)
+    real_disk = os.path.realpath(disk)
+    if real_device == real_disk:
+        return True
+    if not real_device.startswith(real_disk):
+        return False
+    suffix = real_device[len(real_disk):]
+    if suffix.startswith("p"):
+        suffix = suffix[1:]
+    return suffix.isdigit()
 
 
 def validate(settings, firmware_available=None):
@@ -194,6 +216,50 @@ def validate(settings, firmware_available=None):
         "filesystem must be one of {}".format(", ".join(FILESYSTEMS)),
         "filesystem",
     )
+    _require(
+        problems,
+        "disk",
+        settings.home_mode in HOME_MODES,
+        "home drive must be one of {}".format(", ".join(HOME_MODES)),
+        "home_mode",
+    )
+    if settings.home_mode == "reformat":
+        _require(
+            problems,
+            "disk",
+            bool(settings.home_disk),
+            "select a home disk",
+            "home_disk",
+        )
+        _require(
+            problems,
+            "disk",
+            settings.home_filesystem in FILESYSTEMS,
+            "home filesystem must be one of {}".format(", ".join(FILESYSTEMS)),
+            "home_filesystem",
+        )
+        _require(
+            problems,
+            "disk",
+            not _on_target_disk(settings.home_disk, settings.disk),
+            "the home disk must not be the target disk",
+            "home_disk",
+        )
+    elif settings.home_mode == "existing":
+        _require(
+            problems,
+            "disk",
+            bool(settings.home_partition),
+            "select an existing home partition",
+            "home_partition",
+        )
+        _require(
+            problems,
+            "disk",
+            not _on_target_disk(settings.home_partition, settings.disk),
+            "the home partition must not be on the target disk",
+            "home_partition",
+        )
     _require(
         problems,
         "disk",

@@ -32,7 +32,8 @@ A selection list opens on `enter`. Arrows move the selection, `enter` selects,
 `esc` cancels. A list with more than 12 entries shows a filter line; typing
 narrows it and `backspace` removes a filter character.
 
-A checkbox toggles with `enter` or `space`.
+A checkbox toggles with `enter` or `space`. A field that does not apply to the
+current choice is hidden and skipped by navigation.
 
 ## Screens
 
@@ -50,10 +51,19 @@ A checkbox toggles with `enter` or `space`.
    list and filtered by typing. The installed account uses bash; the shell is
    not selectable.
 5. Disk. Firmware, target disk, disk mode (`erase` or `free`), free space,
-   filesystem, swap, LUKS2 root, passphrase, serial console, final action. The
-   free-space row shows the largest region that fits the 30 GiB minimum.
-6. Summary. Read-only recap of every value that reaches the engine. Continue
-   asks for the final confirmation (`install`, `go back`, `quit`).
+   filesystem, home drive, swap, LUKS2 root, passphrase, serial console, final
+   action. The free-space row shows the largest region that fits the 30 GiB
+   minimum.
+   - `Home drive`: `none`, `reformat` or `existing`.
+   - `Home disk`: whole disks for `reformat`, excluding the target disk, the
+     live medium, removable and USB disks, and mounted devices.
+   - `Home partition`: supported unmounted partitions for `existing`,
+     excluding the target disk, the ESP and the live medium.
+   - `Home filesystem`: `ext4`, `btrfs`, `xfs` or `f2fs` for `reformat`.
+   The three device rows appear only for the mode that uses them.
+6. Summary. Read-only recap of every value that reaches the engine, including
+   the home mode and the selected home device. Continue asks for the final
+   confirmation (`install`, `go back`, `quit`).
 7. Progress. Current phase, completed phases, a rolling log tail and a store
    path counter. The install cannot be cancelled here.
 8. Failure. The error, the log path and an offer to start a root shell. The
