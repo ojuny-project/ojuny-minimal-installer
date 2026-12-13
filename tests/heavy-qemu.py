@@ -160,7 +160,8 @@ def main():
     error_log = os.path.join(work, "qemu.err")
     errors = open(error_log, "wb")
     process = subprocess.Popen(qemu_command(args, work), stdout=subprocess.DEVNULL, stderr=errors)
-    threading.Thread(target=send_enter, args=(monitor,), daemon=True).start()
+    if args.mode == "serial":
+        threading.Thread(target=send_enter, args=(monitor,), daemon=True).start()
     try:
         deadline = time.time() + args.timeout
         text = ""

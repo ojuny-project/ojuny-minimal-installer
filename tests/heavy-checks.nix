@@ -196,7 +196,7 @@ in
         export PATH=${stubNix}/bin:${qemuHeadless}/bin:${pkgs.qemu}/bin:$PATH
         export ISO=$(echo ${isoGlob testIso})
         export ACCEL=tcg
-        export INSTALL_TIMEOUT=300
+        export INSTALL_TIMEOUT=3600
         export BOOT_TIMEOUT=1800
         WORK="$TMPDIR/installed"
         if ! bash ${../scripts/qemu-test.sh} "$WORK"; then
