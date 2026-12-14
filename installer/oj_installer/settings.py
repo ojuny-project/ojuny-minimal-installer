@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import subprocess
 import zoneinfo
 from dataclasses import asdict, dataclass, field, fields
 
@@ -50,6 +51,8 @@ class Settings:
     home_disk: str = ""
     home_partition: str = ""
     home_filesystem: str = "ext4"
+    home_encrypt: bool = False
+    home_passphrase: str = ""
     swap: str = "none"
     encrypt: bool = False
     passphrase: str = ""
@@ -101,6 +104,22 @@ def _require(problems, screen, condition, message, field=None):
         problems.append({"screen": screen, "message": message, "field": field})
 
 
+def _valid_branch(branch):
+    """True when git accepts the branch name; an empty branch means default."""
+    if not branch:
+        return True
+    try:
+        result = subprocess.run(
+            ["git", "check-ref-format", "--branch", branch],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except OSError:
+        return False
+    return result.returncode == 0
+
+
 def _on_target_disk(device, disk):
     """True when device is the disk or one of its partitions."""
     if not device or not disk:
@@ -129,6 +148,13 @@ def validate(settings, firmware_available=None):
         ),
         "a template token needs an HTTP(S) URL",
         "template_token",
+    )
+    _require(
+        problems,
+        "template",
+        _valid_branch(settings.template_branch),
+        "branch must be a valid git branch name",
+        "template_branch",
     )
     _require(
         problems,
@@ -260,6 +286,13 @@ def validate(settings, firmware_available=None):
             "the home partition must not be on the target disk",
             "home_partition",
         )
+    _require(
+        problems,
+        "disk",
+        not settings.home_encrypt or len(settings.home_passphrase or "") >= 8,
+        "home encryption passphrase must be at least 8 characters",
+        "home_passphrase",
+    )
     _require(
         problems,
         "disk",

@@ -279,14 +279,24 @@ def check_home_screens():
         "size": 100 * 1024**3,
         "model": "home disk",
     }]
-    partitions = [{
-        "path": "/dev/vdc1",
-        "real": "/dev/vdc1",
-        "size": 100 * 1024**3,
-        "fstype": "ext4",
-        "label": "",
-        "disk": "/dev/vdc",
-    }]
+    partitions = [
+        {
+            "path": "/dev/vdc1",
+            "real": "/dev/vdc1",
+            "size": 100 * 1024**3,
+            "fstype": "ext4",
+            "label": "",
+            "disk": "/dev/vdc",
+        },
+        {
+            "path": "/dev/vdc2",
+            "real": "/dev/vdc2",
+            "size": 100 * 1024**3,
+            "fstype": "crypto_luks",
+            "label": "",
+            "disk": "/dev/vdc",
+        },
+    ]
     original = preflight.home_candidates
     preflight.home_candidates = lambda target: (disks, partitions)
     try:
@@ -296,18 +306,53 @@ def check_home_screens():
         settings.home_mode = "reformat"
         settings.home_disk = "/dev/vdb"
         settings.home_filesystem = "ext4"
-        result, _ = walk(screens.disk, [curses.KEY_DOWN] * 14 + [curses.KEY_ENTER],
-                         settings, fake_summary())
+        result, window = walk(screens.disk, [curses.KEY_DOWN] * 15 + [curses.KEY_ENTER],
+                              settings, fake_summary())
         check("reformat home disk screen reaches Continue", result == "next", result)
+        check("plain reformat hides the home passphrase",
+              not any("Home passphrase" in line for frame in window.frames for line in frame))
+
+        settings = settings_module.Settings()
+        settings.firmware = preflight.firmware_available()
+        settings.disk = "/dev/vda"
+        settings.home_mode = "reformat"
+        settings.home_disk = "/dev/vdb"
+        settings.home_filesystem = "ext4"
+        settings.home_encrypt = True
+        settings.home_passphrase = "password12"
+        result, window = walk(screens.disk, [curses.KEY_DOWN] * 16 + [curses.KEY_ENTER],
+                              settings, fake_summary())
+        check("encrypted reformat home screen reaches Continue", result == "next", result)
+        check("encrypted reformat shows the home passphrase",
+              any("Home passphrase" in line for frame in window.frames for line in frame))
+        result, _ = walk(screens.summary, [curses.KEY_DOWN] * 23 + [curses.KEY_ENTER],
+                         settings)
+        check("encrypted home summary reaches Continue", result == "next", result)
 
         settings = settings_module.Settings()
         settings.firmware = preflight.firmware_available()
         settings.disk = "/dev/vda"
         settings.home_mode = "existing"
         settings.home_partition = "/dev/vdc1"
-        result, _ = walk(screens.disk, [curses.KEY_DOWN] * 13 + [curses.KEY_ENTER],
-                         settings, fake_summary())
+        result, window = walk(screens.disk, [curses.KEY_DOWN] * 13 + [curses.KEY_ENTER],
+                              settings, fake_summary())
         check("existing home partition screen reaches Continue", result == "next", result)
+        check("plain existing home hides the home passphrase",
+              not any("Home passphrase" in line for frame in window.frames for line in frame))
+
+        settings = settings_module.Settings()
+        settings.firmware = preflight.firmware_available()
+        settings.disk = "/dev/vda"
+        settings.home_mode = "existing"
+        settings.home_partition = "/dev/vdc2"
+        settings.home_passphrase = "secret"
+        result, window = walk(screens.disk, [curses.KEY_DOWN] * 14 + [curses.KEY_ENTER],
+                              settings, fake_summary())
+        check("existing LUKS home screen reaches Continue", result == "next", result)
+        check("existing LUKS shows the home passphrase",
+              any("Home passphrase" in line for frame in window.frames for line in frame))
+        check("existing LUKS partition is labelled",
+              any("LUKS" in line for frame in window.frames for line in frame))
     finally:
         preflight.home_candidates = original
 

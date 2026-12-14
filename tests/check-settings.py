@@ -135,6 +135,32 @@ def main():
     record.home_mode = "bogus"
     check("home mode rules", "home_mode" in fields(record, "disk"))
 
+    # INVENTORY: settings.5.13
+    record = base()
+    record.home_mode = "reformat"
+    record.home_disk = "/dev/vdb"
+    record.home_encrypt = True
+    record.home_passphrase = "short"
+    check("home encryption needs a long passphrase",
+          "home_passphrase" in fields(record, "disk"))
+    record.home_passphrase = "password12"
+    check("encrypted reformat home is valid",
+          problems(record) == set(), str(problems(record)))
+    record.home_encrypt = False
+    record.home_passphrase = ""
+    check("plain reformat home needs no passphrase",
+          problems(record) == set(), str(problems(record)))
+
+    # INVENTORY: settings.5.14
+    record = base()
+    record.home_mode = "existing"
+    record.home_partition = "/dev/vdb1"
+    check("plain existing home needs no passphrase",
+          problems(record) == set(), str(problems(record)))
+    record.home_encrypt = True
+    check("home encryption is always validated",
+          "home_passphrase" in fields(record, "disk"))
+
     # INVENTORY: settings.7.1
     # INVENTORY: checks.13.6
     record = base()
@@ -148,8 +174,12 @@ def main():
     # INVENTORY: checks.13.7
     record = base()
     record.fullname = "Test User"
+    record.home_encrypt = True
+    record.home_passphrase = "password12"
     round_trip = settings_module.Settings.from_json(record.to_json())
     check("json round trip", round_trip.to_json() == record.to_json())
+    check("json keeps home encryption",
+          round_trip.home_encrypt and round_trip.home_passphrase == "password12")
     check("json ignores unknown keys",
           settings_module.Settings.from_json('{"mode": "bundled"}').to_json()
           == settings_module.Settings().to_json())

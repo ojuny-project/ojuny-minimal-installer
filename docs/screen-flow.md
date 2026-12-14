@@ -43,7 +43,11 @@ current choice is hidden and skipped by navigation.
 2. Template. `Repository URL`, `Access token` and `Branch`. An empty URL
    installs the embedded `ojuny-minimal-template`; a URL clones that
    repository. The token only applies to an HTTP(S) URL and is stored as
-   `~/.git-credentials` with mode `0600`.
+   `~/.git-credentials` with mode `0600`. When a URL is set and `Branch` is
+   empty, the installer fetches the remote branch names and shows them with
+   `other`. Selecting a name fills `Branch`; `other` returns to the form so a
+   name can be typed. A failed or empty fetch leaves the field as free text
+   and uses the repository default.
 3. Git origin. Optional origin URL and token for the installed configuration.
    Empty means no remote.
 4. System. Locale, console keymap, timezone, hostname, username, full name,
@@ -58,12 +62,17 @@ current choice is hidden and skipped by navigation.
    - `Home disk`: whole disks for `reformat`, excluding the target disk, the
      live medium, removable and USB disks, and mounted devices.
    - `Home partition`: supported unmounted partitions for `existing`,
-     excluding the target disk, the ESP and the live medium.
+     excluding the target disk, the ESP and the live medium. LUKS partitions are
+     labelled `LUKS`.
    - `Home filesystem`: `ext4`, `btrfs`, `xfs` or `f2fs` for `reformat`.
-   The three device rows appear only for the mode that uses them.
+   - `Encrypt home`: optional LUKS2 for `reformat`; off by default.
+   - `Home passphrase`: shown for encrypted `reformat` or a selected existing
+     LUKS partition. Plain existing partitions do not ask for it.
+   The device rows appear only for the mode that uses them.
 6. Summary. Read-only recap of every value that reaches the engine, including
-   the home mode and the selected home device. Continue asks for the final
-   confirmation (`install`, `go back`, `quit`).
+   the home mode, the selected home device and whether home encryption is used.
+   The passphrase is never displayed. Continue asks for the final confirmation
+   (`install`, `go back`, `quit`).
 7. Progress. Current phase, completed phases, a rolling log tail and a store
    path counter. The install cannot be cancelled here.
 8. Failure. The error, the log path and an offer to start a root shell. The
@@ -72,7 +81,9 @@ current choice is hidden and skipped by navigation.
    or power off.
 
 Validation runs when a screen advances and only reports problems that belong
-to that screen, so an error is shown next to the value that caused it.
+to that screen, so an error is shown next to the value that caused it. The
+template branch is checked with `git check-ref-format --branch`; an empty
+branch is valid and means the repository default.
 
 ## Template sources
 

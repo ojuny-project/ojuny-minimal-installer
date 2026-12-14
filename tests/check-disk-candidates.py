@@ -108,6 +108,7 @@ def main():
                               parttype="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"),
                     partition("/dev/sdh3", "ext4", ["/mnt/data"]),
                     partition("/dev/sdh4", "crypto_LUKS", []),
+                    partition("/dev/sdh5", "ntfs", []),
                 ],
             ),
         ]
@@ -162,13 +163,17 @@ def main():
     # INVENTORY: checks.11.9
     partition_paths = {item["path"] for item in partitions}
     check("a supported partition is an existing home candidate",
-          partition_paths == {"/dev/sdh1"}, partition_paths)
+          partition_paths == {"/dev/sdh1", "/dev/sdh4"}, partition_paths)
+    check("a LUKS partition is an existing home candidate",
+          "/dev/sdh4" in partition_paths, partition_paths)
+    luks = {item["path"]: item for item in partitions}.get("/dev/sdh4", {})
+    check("a LUKS partition keeps its type", luks.get("fstype") == "crypto_luks", luks)
     check("the target disk partition is refused", "/dev/sda2" not in partition_paths,
           partition_paths)
     check("an ESP is refused", "/dev/sdh2" not in partition_paths, partition_paths)
     check("a mounted partition is refused", "/dev/sdh3" not in partition_paths,
           partition_paths)
-    check("an unsupported filesystem is refused", "/dev/sdh4" not in partition_paths,
+    check("an NTFS partition is refused", "/dev/sdh5" not in partition_paths,
           partition_paths)
 
     if FAILURES:

@@ -171,6 +171,7 @@ def disk_candidates():
 
 
 HOME_FILESYSTEMS = ("ext4", "btrfs", "xfs", "f2fs")
+HOME_LUKS_FILESYSTEM = "crypto_luks"
 ESP_TYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 
 
@@ -183,9 +184,10 @@ def _contains_mountpoints(node):
 def home_candidates(target_disk):
     """Return (whole_disks, partitions) that are safe for the home step.
 
-    Whole disks are eligible for reformat. Supported partitions are eligible
-    for existing mode. The target disk, the live medium, removable/USB disks,
-    mounted devices, the ESP and unsupported filesystems are excluded.
+    Whole disks are eligible for reformat. Supported partitions and LUKS
+    containers are eligible for existing mode. The target disk, the live
+    medium, removable/USB disks, mounted devices, the ESP and unsupported
+    filesystems are excluded.
     """
     report = block_report()
     live = live_medium_disks()
@@ -231,7 +233,10 @@ def home_candidates(target_disk):
             if not part_path:
                 continue
             filesystem = (child.get("fstype") or "").lower()
-            if filesystem not in HOME_FILESYSTEMS:
+            if (
+                filesystem not in HOME_FILESYSTEMS
+                and filesystem != HOME_LUKS_FILESYSTEM
+            ):
                 continue
             if real == target or real in live:
                 continue

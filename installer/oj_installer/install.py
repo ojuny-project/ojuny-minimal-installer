@@ -125,6 +125,7 @@ class Engine:
         postinstall.finish(self, staging, host)
 
         self.phase(7)
+        home.unmount(settings, self.reporter)
         disk.unmount()
         self.log("installation finished")
         self.reporter.advance(self.total_phases, self.total_phases)

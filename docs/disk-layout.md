@@ -39,8 +39,9 @@ a half-written disk.
 - xfs: `mkfs.xfs -f`
 - f2fs: `mkfs.f2fs -f`
 
-LUKS2 wraps the root partition only. The mapper is always `cryptroot`; the
-passphrase is passed on standard input, never on the command line.
+LUKS2 wraps the root partition when root encryption is enabled. The root mapper
+is always `cryptroot`; the passphrase is passed on standard input, never on the
+command line.
 
 ## Optional home drive
 
@@ -49,21 +50,28 @@ mounted and before hardware generation.
 
 - `reformat`: the selected whole disk is wiped with `sgdisk --zap-all`, gets one
   GPT partition of type `8300`, and is formatted as ext4, btrfs, xfs or f2fs.
+  When `home_encrypt` is true the partition is first formatted as LUKS2 and the
+  filesystem is created on `/dev/mapper/crypthome`.
 - `existing`: the selected partition is mounted read-write with its detected
-  filesystem and is never formatted.
+  filesystem and is never formatted. A detected `crypto_LUKS` partition is
+  opened as `crypthome`; the inner filesystem is detected on the mapper.
 - `none`: no second device is used and `/home` stays on the root filesystem.
 
 The target disk, live medium, mounted devices, ESP, removable and USB disks are
 refused for reformat. Existing mode refuses the target disk, the ESP, mounted
-devices and unsupported filesystems. vfat, NTFS and LUKS are not accepted.
+devices and unsupported filesystems. vfat, NTFS and other filesystems without
+POSIX ownership are not accepted. Plain existing partitions do not need a
+passphrase; only LUKS existing partitions do.
 
 ## Mount order
 
 1. root device (or `/dev/mapper/cryptroot`) at `/mnt`
 2. `@home` and `@nix` for btrfs
 3. the ESP at `/mnt/boot`
-4. the optional home device at `/mnt/home`
+4. the optional home device, or `/dev/mapper/crypthome`, at `/mnt/home`
 
 The external home mount covers a btrfs `@home` when both exist. The unused
 subvolume is harmless. `nixos-generate-config` then sees exactly the layout that
-the hardware module records, including `fileSystems."/home"`.
+the hardware module records, including `fileSystems."/home"`. On shutdown the
+installer unmounts `/mnt/home` before `cryptsetup close crypthome`; the final
+recursive unmount handles the rest of the target tree.

@@ -28,6 +28,8 @@ let
     home_disk = "";
     home_partition = "";
     home_filesystem = "ext4";
+    home_encrypt = false;
+    home_passphrase = "";
     swap = "none";
     encrypt = false;
     serial_console = true;
@@ -43,6 +45,8 @@ let
         home_disk = home.disk or "";
         home_partition = home.partition or "";
         home_filesystem = home.filesystem or "ext4";
+        home_encrypt = home.encrypt or false;
+        home_passphrase = home.passphrase or "";
       }
   );
 in
@@ -68,21 +72,20 @@ in
   # Test fixture: the build sandbox has no network, so the ISO carries the
   # template system and every flake input. nixos-install then rebuilds only
   # the generated configuration instead of downloading the closure.
-  isoImage.storeContents =
-    [
-      inputs.nixpkgs.outPath
-      template.outPath
-      templateSystem.toplevel
-      template.apps.${pkgs.stdenv.hostPlatform.system}.prepare-repo.program
-      template.apps.${pkgs.stdenv.hostPlatform.system}.regenerate-hardware.program
-      pkgs.cpio
-      pkgs.gzip
-      pkgs.kmod
-      pkgs.makeInitrdNGTool
-      pkgs.xz
-      pkgs.zstd
-    ]
-    ++ lib.mapAttrsToList (_: input: input.outPath) template.inputs;
+  isoImage.storeContents = [
+    inputs.nixpkgs.outPath
+    template.outPath
+    templateSystem.toplevel
+    template.apps.${pkgs.stdenv.hostPlatform.system}.prepare-repo.program
+    template.apps.${pkgs.stdenv.hostPlatform.system}.regenerate-hardware.program
+    pkgs.cpio
+    pkgs.gzip
+    pkgs.kmod
+    pkgs.makeInitrdNGTool
+    pkgs.xz
+    pkgs.zstd
+  ]
+  ++ lib.mapAttrsToList (_: input: input.outPath) template.inputs;
 
   nix.settings.substituters = lib.mkForce [ ];
 

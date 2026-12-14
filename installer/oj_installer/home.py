@@ -17,6 +17,9 @@ MODE_REFORMAT = "reformat"
 MODE_EXISTING = "existing"
 HOME_MODES = (MODE_NONE, MODE_REFORMAT, MODE_EXISTING)
 SUPPORTED_FILESYSTEMS = ("ext4", "btrfs", "xfs", "f2fs")
+LUKS_FILESYSTEM = "crypto_luks"
+MAPPER_NAME = "crypthome"
+MAPPER_PATH = "/dev/mapper/" + MAPPER_NAME
 
 ESP_TYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 DEFAULT_UID = 1000
@@ -115,6 +118,41 @@ def _filesystem(entry, device):
     return (node.get("fstype") or "").lower()
 
 
+def _uuid(device):
+    return disk.uuid(device)
+
+
+def luks_format(device, passphrase):
+    disk.run(
+        [
+            "cryptsetup",
+            "luksFormat",
+            "--type",
+            "luks2",
+            "--batch-mode",
+            "--key-file",
+            "-",
+            device,
+        ],
+        input_text=passphrase,
+    )
+
+
+def luks_open(device, passphrase):
+    disk.run(
+        ["cryptsetup", "open", "--key-file", "-", device, MAPPER_NAME],
+        input_text=passphrase,
+    )
+    disk.wait_for_device(MAPPER_PATH)
+
+
+def _close_mapper():
+    try:
+        disk.run(["cryptsetup", "close", MAPPER_NAME])
+    except disk.DiskError:
+        pass
+
+
 def validate(settings):
     """Raise HomeError with a named condition when the selection is unsafe."""
     mode = settings.home_mode or MODE_NONE
@@ -148,6 +186,10 @@ def validate(settings):
                     ", ".join(SUPPORTED_FILESYSTEMS)
                 )
             )
+        if settings.home_encrypt and len(settings.home_passphrase or "") < 8:
+            raise HomeError(
+                "home encryption passphrase must be at least 8 characters"
+            )
         return True
 
     device = (settings.home_partition or "").strip()
@@ -172,9 +214,13 @@ def validate(settings):
     if _is_mounted(device, entry):
         raise HomeError("refusing to use a mounted device as /home")
     filesystem = _filesystem(entry, device)
+    if filesystem == LUKS_FILESYSTEM:
+        if not (settings.home_passphrase or ""):
+            raise HomeError("existing LUKS /home requires a passphrase")
+        return True
     if filesystem not in SUPPORTED_FILESYSTEMS:
         raise HomeError(
-            "existing /home must be ext4, btrfs, xfs or f2fs: {}".format(
+            "existing /home must be ext4, btrfs, xfs or f2fs, or LUKS: {}".format(
                 filesystem or "unknown"
             )
         )
@@ -202,6 +248,7 @@ def prepare(settings, reporter=None):
     validate(settings)
     os.makedirs(target_home(), exist_ok=True)
 
+    encrypted = False
     if mode == MODE_REFORMAT:
         device = (settings.home_disk or "").strip()
         filesystem = settings.home_filesystem
@@ -211,28 +258,59 @@ def prepare(settings, reporter=None):
         disk.run(["udevadm", "settle"])
         partition = disk.partition_path(os.path.realpath(device), 1)
         disk.wait_for_device(partition)
-        format_home(partition, filesystem)
+        encrypted = bool(settings.home_encrypt)
+        if encrypted:
+            luks_format(partition, settings.home_passphrase)
+            luks_open(partition, settings.home_passphrase)
+            source = MAPPER_PATH
+        else:
+            source = partition
+        format_home(source, filesystem)
     else:
         device = (settings.home_partition or "").strip()
         filesystem = _filesystem(_entry(_block_index(_report()), device), device)
-        if filesystem not in SUPPORTED_FILESYSTEMS:
+        partition = device
+        if filesystem == LUKS_FILESYSTEM:
+            if not (settings.home_passphrase or ""):
+                raise HomeError("existing LUKS /home requires a passphrase")
+            luks_open(device, settings.home_passphrase)
+            encrypted = True
+            source = MAPPER_PATH
+            filesystem = disk.blkid(source).lower()
+            if filesystem not in SUPPORTED_FILESYSTEMS:
+                _close_mapper()
+                raise HomeError(
+                    "existing encrypted /home must be ext4, btrfs, xfs or f2fs: {}".format(
+                        filesystem or "unknown"
+                    )
+                )
+        elif filesystem in SUPPORTED_FILESYSTEMS:
+            source = device
+        else:
             raise HomeError(
-                "existing /home must be ext4, btrfs, xfs or f2fs: {}".format(
+                "existing /home must be ext4, btrfs, xfs or f2fs, or LUKS: {}".format(
                     filesystem or "unknown"
                 )
             )
-        partition = device
 
     _log(
         reporter,
-        "home: {} {} at {}".format(mode, filesystem, target_home()),
+        "home: {} {} at {}{}".format(
+            mode, filesystem, target_home(), " (LUKS2)" if encrypted else ""
+        ),
     )
-    disk.run(["mount", "-t", filesystem, partition, str(target_home())])
+    disk.run(["mount", "-t", filesystem, source, str(target_home())])
     settings.extras["home_mode"] = mode
     settings.extras["home_device"] = device
     settings.extras["home_partition"] = partition
     settings.extras["home_filesystem"] = filesystem
     settings.extras["home_mounted"] = True
+    settings.extras["home_encrypt"] = encrypted
+    settings.extras["home_mapper"] = MAPPER_PATH if encrypted else None
+    settings.extras["home_parent_uuid"] = _uuid(partition)
+    inner_uuid = _uuid(source)
+    settings.extras["home_uuid"] = inner_uuid
+    settings.extras["home_inner_uuid"] = inner_uuid
     return partition
 
 
@@ -293,13 +371,29 @@ def normalize(settings, reporter=None):
     return target
 
 
-def unmount(reporter=None):
-    """Unmount only the home mount; the caller's recursive unmount follows."""
-    if not preflight.mount_source(str(target_home())):
-        return False
-    disk.run(["umount", str(target_home())])
-    _log(reporter, "home: unmounted {}".format(target_home()))
-    return True
+def unmount(settings=None, reporter=None):
+    """Unmount /home, then close the mapper; the caller's recursive unmount follows."""
+    if settings is not None and not hasattr(settings, "extras"):
+        reporter = settings
+        settings = None
+
+    changed = False
+    if preflight.mount_source(str(target_home())):
+        disk.run(["umount", str(target_home())])
+        _log(reporter, "home: unmounted {}".format(target_home()))
+        changed = True
+
+    encrypted = False
+    if settings is not None:
+        if "home_encrypt" in settings.extras:
+            encrypted = bool(settings.extras["home_encrypt"])
+        else:
+            encrypted = bool(settings.home_encrypt)
+    if encrypted:
+        disk.run(["cryptsetup", "close", MAPPER_NAME])
+        _log(reporter, "home: closed {}".format(MAPPER_NAME))
+        changed = True
+    return changed
 
 
 def describe(settings):
@@ -307,7 +401,9 @@ def describe(settings):
     if mode == MODE_NONE:
         return "none"
     if mode == MODE_REFORMAT:
-        return "{} ({}, reformat)".format(
-            settings.home_disk or "not selected", settings.home_filesystem
+        return "{} ({}, reformat{})".format(
+            settings.home_disk or "not selected",
+            settings.home_filesystem,
+            ", LUKS" if settings.home_encrypt else "",
         )
     return "{} (existing)".format(settings.home_partition or "not selected")

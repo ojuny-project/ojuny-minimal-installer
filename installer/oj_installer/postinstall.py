@@ -62,7 +62,18 @@ def write_report(engine, staging, host, clone):
         "home_mode": settings.home_mode,
         "home_disk": settings.home_disk or None,
         "home_partition": settings.home_partition or None,
-        "home_filesystem": settings.home_filesystem,
+        "home_filesystem": settings.extras.get(
+            "home_filesystem", settings.home_filesystem
+        ),
+        "home_encrypt": settings.extras.get("home_encrypt", settings.home_encrypt),
+        "home_mapper": settings.extras.get("home_mapper") or None,
+        "home_parent_uuid": settings.extras.get("home_parent_uuid") or None,
+        "home_uuid": settings.extras.get("home_uuid")
+        or settings.extras.get("home_inner_uuid")
+        or None,
+        "home_inner_uuid": settings.extras.get("home_inner_uuid")
+        or settings.extras.get("home_uuid")
+        or None,
         "swap": settings.swap,
         "encryption": "luks2" if settings.encrypt else None,
         "firmware": settings.firmware,
@@ -95,6 +106,7 @@ def finish(engine, staging, host):
     engine.log("copying the configuration to {}".format(home))
     clone = template.copy_to_home(staging, home, settings.clone_relative)
     template.setup_origin(clone, settings, home, settings.username)
+    template.setup_branch(clone, settings)
 
     shell = template.detect_shell(clone)
     write_gui_config(home, "/home/{}/{}".format(settings.username, settings.clone_relative), host, shell)

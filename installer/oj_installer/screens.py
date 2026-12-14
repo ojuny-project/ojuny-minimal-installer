@@ -8,6 +8,7 @@ import subprocess
 
 from . import disk as disk_module
 from . import paths, preflight, settings as settings_module, tui
+from . import template as template_module
 
 
 def _problems_for(settings, screen):
@@ -92,14 +93,37 @@ def template(app, settings):
                   lambda value: setattr(settings, "template_branch", value),
                   help="empty uses the repository default branch"),
     ]
-    return run_screen(
-        app,
-        "Template",
-        fields,
-        "template",
-        settings,
-        "The installer generates the host, account and configuration either way.",
-    )
+    manual = False
+    while True:
+        action = run_screen(
+            app,
+            "Template",
+            fields,
+            "template",
+            settings,
+            "The installer generates the host, account and configuration either way.",
+        )
+        if action != "next":
+            return action
+        if manual or not settings.template_url.strip() or settings.template_branch.strip():
+            return "next"
+        branches = template_module.list_branches(
+            settings.template_url.strip(), settings.template_token
+        )
+        if not branches:
+            return "next"
+        choice = app.prompt_choice(
+            "Branch for {}".format(settings.template_url.strip()),
+            branches + ["other"],
+            0,
+        )
+        if choice is None:
+            return "next"
+        if choice == "other":
+            manual = True
+            continue
+        settings.template_branch = choice
+        return "next"
 
 
 def origin(app, settings):
@@ -185,6 +209,19 @@ def disk(app, settings, summary):
         "partition_labels": {},
     }
 
+    def home_partition_is_luks():
+        for candidate in home["partitions"]:
+            if candidate["path"] == settings.home_partition:
+                return candidate.get("fstype") == "crypto_luks"
+        return False
+
+    def home_passphrase_visible():
+        if settings.home_mode == "reformat":
+            return bool(settings.home_encrypt)
+        if settings.home_mode == "existing":
+            return home_partition_is_luks()
+        return False
+
     def current_home_disk():
         for label, candidate in home["disk_labels"].items():
             if candidate["path"] == settings.home_disk:
@@ -232,7 +269,11 @@ def disk(app, settings, summary):
         }
         home["partition_labels"] = {
             "{}  {:.0f} GiB  {}".format(
-                candidate["path"], candidate["size"] / 1024**3, candidate["fstype"]
+                candidate["path"],
+                candidate["size"] / 1024**3,
+                "LUKS"
+                if candidate["fstype"] == "crypto_luks"
+                else candidate["fstype"],
             ): candidate
             for candidate in home["partitions"]
         }
@@ -252,10 +293,13 @@ def disk(app, settings, summary):
             ensure_home_disk()
         elif value == "existing":
             settings.home_disk = ""
+            settings.home_encrypt = False
             ensure_home_partition()
         else:
             settings.home_disk = ""
             settings.home_partition = ""
+            settings.home_encrypt = False
+            settings.home_passphrase = ""
 
     def current_disk():
         for label, candidate in by_label.items():
@@ -307,6 +351,16 @@ def disk(app, settings, summary):
                   lambda value: setattr(settings, "home_filesystem", value),
                   list(settings_module.FILESYSTEMS),
                   visible=lambda: settings.home_mode == "reformat"),
+        tui.Field("home_encrypt", "Encrypt home", "bool",
+                  lambda: settings.home_encrypt,
+                  lambda value: setattr(settings, "home_encrypt", value),
+                  visible=lambda: settings.home_mode == "reformat",
+                  help="LUKS2 on the home partition; the passphrase is required at boot"),
+        tui.Field("home_passphrase", "Home passphrase", "secret",
+                  lambda: settings.home_passphrase,
+                  lambda value: setattr(settings, "home_passphrase", value),
+                  visible=home_passphrase_visible,
+                  help="required for reformat LUKS or an existing LUKS partition"),
         tui.Field("swap", "Swap", "choice", lambda: settings.swap,
                   lambda value: setattr(settings, "swap", value),
                   list(settings_module.SWAP_CHOICES)),
@@ -344,6 +398,17 @@ def summary(app, settings):
     region = disk_module.resolve_free_region(settings)
     settings.extras["free_region"] = region
 
+    def home_encryption():
+        if settings.home_mode == "reformat":
+            return "LUKS2" if settings.home_encrypt else "none"
+        if settings.home_mode == "existing":
+            return (
+                "LUKS2"
+                if disk_module.blkid(settings.home_partition).lower() == "crypto_luks"
+                else "none"
+            )
+        return "none"
+
     rows = [
         ("Template", settings.template_repository()),
         ("Branch", settings.template_branch or "default"),
@@ -363,6 +428,7 @@ def summary(app, settings):
         ("Home disk", settings.home_disk or "not selected"),
         ("Home partition", settings.home_partition or "not selected"),
         ("Home filesystem", settings.home_filesystem),
+        ("Home encryption", home_encryption()),
         ("Swap", settings.swap),
         ("Encryption", "LUKS2 root" if settings.encrypt else "none"),
         ("Serial console", "yes" if settings.serial_console else "no"),
@@ -374,6 +440,8 @@ def summary(app, settings):
             return lambda: settings.home_mode == "reformat"
         if label == "Home partition":
             return lambda: settings.home_mode == "existing"
+        if label == "Home encryption":
+            return lambda: settings.home_mode != "none"
         return None
 
     fields = [

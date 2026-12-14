@@ -108,12 +108,9 @@ def clean_flake(root):
             shutil.rmtree(target)
 
 
-def clone_template(url, token, branch, destination):
-    args = ["git", "clone"]
-    if branch:
-        args += ["--branch", branch]
-    args += [url, destination]
-    if token and url.startswith(("http://", "https://")):
+def run_git(args, url=None, token="", check=True):
+    """Run git, using a temporary credential file for an HTTP(S) token."""
+    if token and url and url.startswith(("http://", "https://")):
         from urllib.parse import quote, urlparse
 
         parsed = urlparse(url)
@@ -129,11 +126,40 @@ def clone_template(url, token, branch, destination):
                     "https://{}:{}@{}\n".format(user, quote(token, safe=""), parsed.hostname)
                 )
             os.chmod(credentials, 0o600)
-            run([args[0], "-c", "credential.helper=store --file={}".format(credentials)] + args[1:])
+            return run(
+                [args[0], "-c", "credential.helper=store --file={}".format(credentials)]
+                + args[1:],
+                check=check,
+            )
         finally:
             shutil.rmtree(directory, ignore_errors=True)
-    else:
-        run(args)
+    return run(args, check=check)
+
+
+def clone_template(url, token, branch, destination):
+    args = ["git", "clone"]
+    if branch:
+        args += ["--branch", branch]
+    args += [url, destination]
+    run_git(args, url, token)
+
+
+def list_branches(url, token):
+    """The remote branch names, sorted, or an empty list when unavailable."""
+    try:
+        result = run_git(
+            ["git", "ls-remote", "--heads", "--", url], url, token, check=False
+        )
+    except (OSError, TemplateError):
+        return []
+    if result.returncode != 0:
+        return []
+    branches = []
+    for line in result.stdout.splitlines():
+        reference = line.split("\t", 1)[-1].strip()
+        if reference.startswith("refs/heads/"):
+            branches.append(reference[len("refs/heads/"):])
+    return sorted(branches)
 
 
 def acquire(settings, reporter):
@@ -400,3 +426,34 @@ def setup_origin(clone, settings, home, username):
     if settings.origin_token and settings.origin_url.startswith(("http://", "https://")):
         write_credentials(home, settings.origin_url, settings.origin_token)
         set_credential_helper(clone, username)
+
+
+def setup_branch(clone, settings):
+    """Put the installed repository on the chosen branch and track its origin."""
+    branch = settings.template_branch.strip()
+    if not branch:
+        return
+    run(["git", "-C", str(clone), "branch", "-M", branch])
+    if not settings.origin_url:
+        return
+    run(
+        [
+            "git",
+            "-C",
+            str(clone),
+            "config",
+            "remote.origin.fetch",
+            "+refs/heads/*:refs/remotes/origin/*",
+        ]
+    )
+    run(["git", "-C", str(clone), "config", "branch.{}.remote".format(branch), "origin"])
+    run(
+        [
+            "git",
+            "-C",
+            str(clone),
+            "config",
+            "branch.{}.merge".format(branch),
+            "refs/heads/{}".format(branch),
+        ]
+    )

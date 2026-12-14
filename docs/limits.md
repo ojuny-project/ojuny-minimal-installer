@@ -18,17 +18,21 @@
   Management before installing alongside it.
 - The installer always creates its own 4 GiB ESP. It never reuses a Windows ESP
   and never writes an entry next to `EFI/Microsoft`.
-- LUKS2 encrypts the root partition only. Swap is not encrypted and hibernate
-  is not wired, so `swap = suspend` gives a swap partition without resume.
+- LUKS2 encrypts the root partition. Swap is not encrypted and hibernate is not
+  wired, so `swap = suspend` gives a swap partition without resume.
 - The optional `/home` drive is a single whole disk or a single existing
   partition. Reformat mode always writes one GPT partition and formats it as
-  ext4, btrfs, xfs or f2fs. Existing mode never formats. vfat, NTFS, LUKS and
-  other filesystems are refused because they cannot carry POSIX ownership or
-  need a passphrase prompt that this step does not define.
+  ext4, btrfs, xfs or f2fs; `Encrypt home` optionally wraps it in LUKS2.
+  Existing mode never formats and opens a `crypto_LUKS` partition when the home
+  passphrase is supplied. vfat, NTFS and other filesystems are refused because
+  they cannot carry POSIX ownership.
+- Home LUKS uses the `crypthome` mapper and asks for the passphrase at boot.
+  There is no home key file and no key file on the unencrypted ESP. The
+  passphrase is only passed on standard input to `cryptsetup`.
 - An external `/home` is mounted before `nixos-generate-config`, so the
   installed hardware module records it. Btrfs root still creates `@home`; the
   external home mounts over it and the unused subvolume is harmless. There is
-  no home RAID, no multi-device btrfs and no home LUKS.
+  no home RAID and no multi-device btrfs.
 - BIOS with encrypted root writes a key file to the unencrypted ESP so GRUB can
   open the root device without a typed passphrase. This matches the reference
   attended installer.

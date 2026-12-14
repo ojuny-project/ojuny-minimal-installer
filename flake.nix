@@ -86,6 +86,41 @@
         ];
       };
 
+      testHomeReformatLuksIso = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = {
+          inherit inputs;
+          home = {
+            mode = "reformat";
+            disk = "/dev/vdb";
+            filesystem = "ext4";
+            encrypt = true;
+            passphrase = "ojuny-home-test";
+          };
+        };
+        modules = [
+          ./nixos/iso.nix
+          ./nixos/test.nix
+        ];
+      };
+
+      testHomeExistingLuksIso = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = {
+          inherit inputs;
+          home = {
+            mode = "existing";
+            partition = "/dev/vdb1";
+            filesystem = "ext4";
+            passphrase = "ojuny-home-test";
+          };
+        };
+        modules = [
+          ./nixos/iso.nix
+          ./nixos/test.nix
+        ];
+      };
+
       discoveryIso = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit inputs; };
@@ -112,6 +147,8 @@
             ojuny-minimal-iso-tui-test = tuiTestIso.config.system.build.isoImage;
             ojuny-minimal-iso-test-home-reformat = testHomeReformatIso.config.system.build.isoImage;
             ojuny-minimal-iso-test-home-existing = testHomeExistingIso.config.system.build.isoImage;
+            ojuny-minimal-iso-test-home-reformat-luks = testHomeReformatLuksIso.config.system.build.isoImage;
+            ojuny-minimal-iso-test-home-existing-luks = testHomeExistingLuksIso.config.system.build.isoImage;
             ojuny-minimal-iso-discovery = discoveryIso.config.system.build.isoImage;
           };
 

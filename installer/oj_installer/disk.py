@@ -223,6 +223,13 @@ def blkid(device):
         return "unknown"
 
 
+def uuid(device):
+    try:
+        return preflight.output(["blkid", "-o", "value", "-s", "UUID", device]).strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def open_root(device, settings):
     if not settings.encrypt:
         return device

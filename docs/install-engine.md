@@ -13,8 +13,11 @@ timestamped line to `/tmp/ojuny-install.log`, which is copied to
    written to the target, so a bad URL or token fails without wiping a disk.
    - Embedded: copy `/etc/ojuny/flake`, which is the `ojuny-minimal-template`
      input of this flake.
-   - Repository URL: `git clone` the URL, with `--branch` when given and an
-     in-memory credential file when a token is given.
+   - Repository URL: `git ls-remote --heads` lists the branches on the
+     Template screen when the branch field is empty; choosing `other` returns
+     to the free-text field. `git check-ref-format --branch` rejects an
+     invalid branch before anything is written. `git clone` uses `--branch`
+     when given and an in-memory credential file when a token is given.
    - Both sources go through the same generation. The configuration, users
      and host modules are written from the System and Disk screens. If the
      staged flake exposes a `prepare-repo` application, the engine runs it
@@ -22,7 +25,12 @@ timestamped line to `/tmp/ojuny-install.log`, which is copied to
      instead of writing those modules itself.
 3. Partitioning and formatting. See `docs/disk-layout.md`.
 4. Preparing the home filesystem. `home.prepare` reformats the selected whole
-   disk or mounts the selected existing partition at `/mnt/home`.
+   disk or mounts the selected existing partition at `/mnt/home`. Encrypted
+   reformat runs `cryptsetup luksFormat` and `cryptsetup open` with the home
+   passphrase on standard input, formats `/dev/mapper/crypthome`, and mounts the
+   mapper. An existing `crypto_LUKS` partition is opened the same way and its
+   inner filesystem is detected. Plain existing partitions mount directly and
+   need no passphrase.
    `home.normalize` then ignores `lost+found` and hidden directories, keeps or
    renames the single real user directory, creates `/home/<user>` when empty,
    sets mode `0700`, and recursively sets ownership to the installed uid/gid
@@ -42,9 +50,14 @@ timestamped line to `/tmp/ojuny-install.log`, which is copied to
    `nixos-install`, so the copy keeps that history. The optional origin and
    credential helper are set, the settings GUI config is written, the home tree
    is handed to the user, and the log and report are copied. The report records
-   the home mode, disk, partition and filesystem.
-8. Unmounting and syncing. The recursive unmount removes the external home
-   mount with the rest of the target tree.
+   the home mode, disk, partition, inner filesystem, encryption flag, mapper,
+   parent LUKS UUID and inner filesystem UUID. It never records the passphrase.
+   When a template branch is set, the installed repository is renamed with
+   `git branch -M`. With an origin URL it also gets `remote.origin.fetch`,
+   `branch.<name>.remote` and `branch.<name>.merge` for that branch.
+8. Unmounting and syncing. `home.unmount` unmounts `/mnt/home` and then closes
+   the `crypthome` mapper when the home device was encrypted. The recursive
+   unmount removes the rest of the target tree.
 
 On UEFI the engine snapshots `efibootmgr` before `nixos-install`, restores the
 recorded `BootOrder` afterwards, then moves `Linux Boot Manager` above the
