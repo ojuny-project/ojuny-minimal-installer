@@ -26,9 +26,16 @@
   Existing mode never formats and opens a `crypto_LUKS` partition when the home
   passphrase is supplied. vfat, NTFS and other filesystems are refused because
   they cannot carry POSIX ownership.
+- When root is also LUKS2, home reformat encryption reuses the root passphrase
+  instead of asking for a second one. Existing home LUKS with empty
+  `home_passphrase` tries the root passphrase; if a different home passphrase is
+  supplied, the installer opens with it and adds the root passphrase as an extra
+  key. Adding that key uses a temporary mode-0600 file deleted immediately.
 - Home LUKS uses the `crypthome` mapper and asks for the passphrase at boot.
-  There is no home key file and no key file on the unencrypted ESP. The
-  passphrase is only passed on standard input to `cryptsetup`.
+  There is no persistent home key file and no home key file on the unencrypted
+  ESP. Passphrases are passed on standard input to `cryptsetup`, or written only
+  to the temporary root-key file while adding a key, and never appear in logs
+  or reports.
 - An external `/home` is mounted before `nixos-generate-config`, so the
   installed hardware module records it. Btrfs root still creates `@home`; the
   external home mounts over it and the unused subvolume is harmless. There is

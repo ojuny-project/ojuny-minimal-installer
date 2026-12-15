@@ -332,6 +332,30 @@ def check_home_screens():
         settings = settings_module.Settings()
         settings.firmware = preflight.firmware_available()
         settings.disk = "/dev/vda"
+        settings.encrypt = True
+        settings.passphrase = "rootpass12"
+        settings.home_mode = "reformat"
+        settings.home_disk = "/dev/vdb"
+        settings.home_filesystem = "ext4"
+        settings.home_encrypt = True
+        settings.home_passphrase = ""
+        result, window = walk(screens.disk, [curses.KEY_DOWN] * 16 + [curses.KEY_ENTER],
+                              settings, fake_summary())
+        check("root-shared encrypted reformat reaches Continue", result == "next", result)
+        check("root-shared encrypted reformat hides the home passphrase",
+              not any("Home passphrase" in line for frame in window.frames for line in frame))
+        check("root-shared encrypted reformat names the root passphrase",
+              any("root passphrase" in line for frame in window.frames for line in frame))
+        result, window = walk(screens.summary, [curses.KEY_DOWN] * 23 + [curses.KEY_ENTER],
+                              settings)
+        check("root-shared home summary reaches Continue", result == "next", result)
+        check("root-shared home summary names the root passphrase",
+              any("LUKS2 (root passphrase)" in line for frame in window.frames
+                  for line in frame))
+
+        settings = settings_module.Settings()
+        settings.firmware = preflight.firmware_available()
+        settings.disk = "/dev/vda"
         settings.home_mode = "existing"
         settings.home_partition = "/dev/vdc1"
         result, window = walk(screens.disk, [curses.KEY_DOWN] * 13 + [curses.KEY_ENTER],
@@ -353,6 +377,20 @@ def check_home_screens():
               any("Home passphrase" in line for frame in window.frames for line in frame))
         check("existing LUKS partition is labelled",
               any("LUKS" in line for frame in window.frames for line in frame))
+
+        settings = settings_module.Settings()
+        settings.firmware = preflight.firmware_available()
+        settings.disk = "/dev/vda"
+        settings.encrypt = True
+        settings.passphrase = "rootpass12"
+        settings.home_mode = "existing"
+        settings.home_partition = "/dev/vdc2"
+        settings.home_passphrase = ""
+        result, window = walk(screens.disk, [curses.KEY_DOWN] * 14 + [curses.KEY_ENTER],
+                              settings, fake_summary())
+        check("existing LUKS with encrypted root reaches Continue", result == "next", result)
+        check("existing LUKS with encrypted root keeps the optional passphrase",
+              any("Home passphrase" in line for frame in window.frames for line in frame))
     finally:
         preflight.home_candidates = original
 

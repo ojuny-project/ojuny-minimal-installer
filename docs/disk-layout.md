@@ -63,6 +63,15 @@ devices and unsupported filesystems. vfat, NTFS and other filesystems without
 POSIX ownership are not accepted. Plain existing partitions do not need a
 passphrase; only LUKS existing partitions do.
 
+When root is also LUKS2, home reformat encryption uses the root passphrase for
+`luksFormat` and `cryptsetup open` instead of a separate home passphrase. An
+existing `crypto_LUKS` home with encrypted root uses `home_passphrase` when it
+is set, or the root passphrase when it is empty. If `home_passphrase` differs
+from the root passphrase, the installer opens with `home_passphrase` and then
+runs `cryptsetup luksAddKey` to add the root passphrase; the root passphrase is
+written to a temporary mode-0600 file and deleted immediately afterwards. When
+root is plain, existing LUKS still requires `home_passphrase`.
+
 ## Mount order
 
 1. root device (or `/dev/mapper/cryptroot`) at `/mnt`

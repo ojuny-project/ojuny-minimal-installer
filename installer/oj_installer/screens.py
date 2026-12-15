@@ -217,7 +217,7 @@ def disk(app, settings, summary):
 
     def home_passphrase_visible():
         if settings.home_mode == "reformat":
-            return bool(settings.home_encrypt)
+            return bool(settings.home_encrypt and not settings.encrypt)
         if settings.home_mode == "existing":
             return home_partition_is_luks()
         return False
@@ -355,12 +355,17 @@ def disk(app, settings, summary):
                   lambda: settings.home_encrypt,
                   lambda value: setattr(settings, "home_encrypt", value),
                   visible=lambda: settings.home_mode == "reformat",
-                  help="LUKS2 on the home partition; the passphrase is required at boot"),
+                  help="LUKS2 on the home partition; reuses the root passphrase when root is encrypted"),
+        tui.Field("home_key_note", "Home key", "info",
+                  lambda: "uses the root passphrase",
+                  visible=lambda: settings.home_mode == "reformat"
+                  and settings.home_encrypt
+                  and settings.encrypt),
         tui.Field("home_passphrase", "Home passphrase", "secret",
                   lambda: settings.home_passphrase,
                   lambda value: setattr(settings, "home_passphrase", value),
                   visible=home_passphrase_visible,
-                  help="required for reformat LUKS or an existing LUKS partition"),
+                  help="required with plain root; empty uses the root passphrase when root is encrypted"),
         tui.Field("swap", "Swap", "choice", lambda: settings.swap,
                   lambda value: setattr(settings, "swap", value),
                   list(settings_module.SWAP_CHOICES)),
@@ -400,13 +405,20 @@ def summary(app, settings):
 
     def home_encryption():
         if settings.home_mode == "reformat":
-            return "LUKS2" if settings.home_encrypt else "none"
+            if not settings.home_encrypt:
+                return "none"
+            if settings.encrypt:
+                return "LUKS2 (root passphrase)"
+            return "LUKS2"
         if settings.home_mode == "existing":
-            return (
-                "LUKS2"
-                if disk_module.blkid(settings.home_partition).lower() == "crypto_luks"
-                else "none"
-            )
+            if disk_module.blkid(settings.home_partition).lower() != "crypto_luks":
+                return "none"
+            if settings.encrypt:
+                home_secret = settings.home_passphrase or ""
+                if home_secret and home_secret != settings.passphrase:
+                    return "LUKS2 (root key added)"
+                return "LUKS2 (root passphrase)"
+            return "LUKS2"
         return "none"
 
     rows = [

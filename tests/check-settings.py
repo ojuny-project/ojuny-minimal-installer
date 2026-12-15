@@ -143,12 +143,25 @@ def main():
     record.home_passphrase = "short"
     check("home encryption needs a long passphrase",
           "home_passphrase" in fields(record, "disk"))
+    record.home_passphrase = ""
+    check("plain-root home encryption needs a passphrase",
+          "home_passphrase" in fields(record, "disk"))
     record.home_passphrase = "password12"
     check("encrypted reformat home is valid",
           problems(record) == set(), str(problems(record)))
     record.home_encrypt = False
     record.home_passphrase = ""
     check("plain reformat home needs no passphrase",
+          problems(record) == set(), str(problems(record)))
+
+    record = base()
+    record.home_mode = "reformat"
+    record.home_disk = "/dev/vdb"
+    record.encrypt = True
+    record.passphrase = "rootpass12"
+    record.home_encrypt = True
+    record.home_passphrase = ""
+    check("encrypted root shares its passphrase with reformat home",
           problems(record) == set(), str(problems(record)))
 
     # INVENTORY: settings.5.14
@@ -158,8 +171,15 @@ def main():
     check("plain existing home needs no passphrase",
           problems(record) == set(), str(problems(record)))
     record.home_encrypt = True
-    check("home encryption is always validated",
+    check("plain-root home encryption is always validated",
           "home_passphrase" in fields(record, "disk"))
+    record = base()
+    record.home_mode = "existing"
+    record.home_partition = "/dev/vdb1"
+    record.encrypt = True
+    record.passphrase = "rootpass12"
+    check("encrypted root allows an empty existing home passphrase",
+          problems(record) == set(), str(problems(record)))
 
     # INVENTORY: settings.7.1
     # INVENTORY: checks.13.6

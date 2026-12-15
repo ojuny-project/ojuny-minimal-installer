@@ -9,6 +9,7 @@ mount.
 
 import os
 import subprocess
+import tempfile
 
 from . import disk, paths, preflight
 
@@ -146,6 +147,33 @@ def luks_open(device, passphrase):
     disk.wait_for_device(MAPPER_PATH)
 
 
+def luks_add_key(device, existing_passphrase, new_passphrase):
+    """Add new_passphrase with a temporary mode-0600 key file, deleted immediately."""
+    descriptor, key_path = tempfile.mkstemp(prefix="ojuny-home-key-")
+    os.close(descriptor)
+    try:
+        os.chmod(key_path, 0o600)
+        with open(key_path, "w", encoding="utf-8") as handle:
+            handle.write(new_passphrase)
+        disk.run(
+            [
+                "cryptsetup",
+                "luksAddKey",
+                "--batch-mode",
+                "--key-file",
+                "-",
+                device,
+                key_path,
+            ],
+            input_text=existing_passphrase,
+        )
+    finally:
+        try:
+            os.unlink(key_path)
+        except OSError:
+            pass
+
+
 def _close_mapper():
     try:
         disk.run(["cryptsetup", "close", MAPPER_NAME])
@@ -186,10 +214,16 @@ def validate(settings):
                     ", ".join(SUPPORTED_FILESYSTEMS)
                 )
             )
-        if settings.home_encrypt and len(settings.home_passphrase or "") < 8:
-            raise HomeError(
-                "home encryption passphrase must be at least 8 characters"
-            )
+        if settings.home_encrypt:
+            if settings.encrypt:
+                if not (settings.passphrase or ""):
+                    raise HomeError(
+                        "root encryption passphrase is required for encrypted /home"
+                    )
+            elif len(settings.home_passphrase or "") < 8:
+                raise HomeError(
+                    "home encryption passphrase must be at least 8 characters"
+                )
         return True
 
     device = (settings.home_partition or "").strip()
@@ -215,6 +249,12 @@ def validate(settings):
         raise HomeError("refusing to use a mounted device as /home")
     filesystem = _filesystem(entry, device)
     if filesystem == LUKS_FILESYSTEM:
+        if settings.encrypt:
+            if not (settings.passphrase or ""):
+                raise HomeError(
+                    "root encryption passphrase is required for encrypted /home"
+                )
+            return True
         if not (settings.home_passphrase or ""):
             raise HomeError("existing LUKS /home requires a passphrase")
         return True
@@ -249,6 +289,8 @@ def prepare(settings, reporter=None):
     os.makedirs(target_home(), exist_ok=True)
 
     encrypted = False
+    key_source = "none"
+    root_key_added = False
     if mode == MODE_REFORMAT:
         device = (settings.home_disk or "").strip()
         filesystem = settings.home_filesystem
@@ -260,8 +302,14 @@ def prepare(settings, reporter=None):
         disk.wait_for_device(partition)
         encrypted = bool(settings.home_encrypt)
         if encrypted:
-            luks_format(partition, settings.home_passphrase)
-            luks_open(partition, settings.home_passphrase)
+            if settings.encrypt:
+                passphrase = settings.passphrase
+                key_source = "root"
+            else:
+                passphrase = settings.home_passphrase
+                key_source = "home"
+            luks_format(partition, passphrase)
+            luks_open(partition, passphrase)
             source = MAPPER_PATH
         else:
             source = partition
@@ -271,9 +319,22 @@ def prepare(settings, reporter=None):
         filesystem = _filesystem(_entry(_block_index(_report()), device), device)
         partition = device
         if filesystem == LUKS_FILESYSTEM:
-            if not (settings.home_passphrase or ""):
-                raise HomeError("existing LUKS /home requires a passphrase")
-            luks_open(device, settings.home_passphrase)
+            home_secret = settings.home_passphrase or ""
+            root_secret = settings.passphrase or ""
+            if settings.encrypt:
+                if home_secret and home_secret != root_secret:
+                    open_passphrase = home_secret
+                    key_source = "home"
+                    root_key_added = True
+                else:
+                    open_passphrase = home_secret or root_secret
+                    key_source = "root"
+            else:
+                open_passphrase = home_secret
+                key_source = "home"
+            luks_open(device, open_passphrase)
+            if root_key_added:
+                luks_add_key(device, open_passphrase, root_secret)
             encrypted = True
             source = MAPPER_PATH
             filesystem = disk.blkid(source).lower()
@@ -307,6 +368,8 @@ def prepare(settings, reporter=None):
     settings.extras["home_mounted"] = True
     settings.extras["home_encrypt"] = encrypted
     settings.extras["home_mapper"] = MAPPER_PATH if encrypted else None
+    settings.extras["home_key_source"] = key_source
+    settings.extras["home_root_key_added"] = root_key_added
     settings.extras["home_parent_uuid"] = _uuid(partition)
     inner_uuid = _uuid(source)
     settings.extras["home_uuid"] = inner_uuid

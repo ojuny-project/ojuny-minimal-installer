@@ -69,18 +69,24 @@ The Disk screen has an optional `Home drive` row:
 - `none` keeps `/home` on the root filesystem. This is the default.
 - `reformat` destroys a whole disk, writes one GPT partition and formats it as
   ext4, btrfs, xfs or f2fs. `Encrypt home` optionally wraps that partition in
-  LUKS2 and requires a passphrase of at least 8 characters.
+  LUKS2. With plain root it requires a home passphrase of at least 8 characters;
+  with encrypted root it uses the root passphrase so one key unlocks both.
 - `existing` mounts an existing ext4, btrfs, xfs or f2fs partition without
   formatting it. A `crypto_LUKS` partition is detected and opened with the
-  supplied home passphrase; plain partitions need no passphrase.
+  supplied home passphrase; plain partitions need no passphrase. With encrypted
+  root, an empty home passphrase uses the root passphrase, and a different home
+  passphrase opens the partition and then adds the root passphrase as an extra
+  key.
 
 The target disk, the live medium, mounted devices, the ESP and removable or USB
 disks are refused. The home device is mounted at `/mnt/home` before hardware
 generation, so the installed hardware module records it, and the primary user
 directory is normalized to `/home/<user>` with mode `0700` and owner `1000:100`.
 An existing `/home` with several top-level directories and no matching username
-stops with a named error. Home LUKS uses the `crypthome` mapper and asks for the
-passphrase at boot; it does not install a key file.
+stops with a named error. Home LUKS uses the `crypthome` mapper and asks for a
+passphrase at boot; it does not install a persistent key file. Adding the root
+key to an existing home uses a temporary mode-0600 file that is deleted
+immediately, and passphrases are never logged or reported.
 
 ## What the installer writes
 

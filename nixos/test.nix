@@ -8,6 +8,7 @@
 let
   installer = pkgs.callPackage ../installer { };
   home = args.home or null;
+  root = args.root or null;
   template = inputs.ojuny-minimal-template;
   templateSystem = template.nixosConfigurations.ojuny.config.system.build;
 
@@ -36,6 +37,15 @@ let
     clone_relative = "repos/nix-flake";
     final_action = "poweroff";
   }
+  // (
+    if root == null then
+      { }
+    else
+      {
+        encrypt = root.encrypt or false;
+        passphrase = root.passphrase or "";
+      }
+  )
   // (
     if home == null then
       { }

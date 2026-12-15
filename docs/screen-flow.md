@@ -66,13 +66,19 @@ current choice is hidden and skipped by navigation.
      labelled `LUKS`.
    - `Home filesystem`: `ext4`, `btrfs`, `xfs` or `f2fs` for `reformat`.
    - `Encrypt home`: optional LUKS2 for `reformat`; off by default.
-   - `Home passphrase`: shown for encrypted `reformat` or a selected existing
-     LUKS partition. Plain existing partitions do not ask for it.
+   - `Home key`: shown for encrypted `reformat` with encrypted root and states
+     that the home partition uses the root passphrase.
+   - `Home passphrase`: shown for encrypted `reformat` with plain root or a
+     selected existing LUKS partition. For existing LUKS with encrypted root it
+     is optional; empty uses the root passphrase, and a different passphrase
+     adds the root passphrase as an extra key. Plain existing partitions do not
+     ask for it.
    The device rows appear only for the mode that uses them.
 6. Summary. Read-only recap of every value that reaches the engine, including
    the home mode, the selected home device and whether home encryption is used.
-   The passphrase is never displayed. Continue asks for the final confirmation
-   (`install`, `go back`, `quit`).
+   Encrypted-root homes show whether they use the root passphrase or added the
+   root key. The passphrase is never displayed. Continue asks for the final
+   confirmation (`install`, `go back`, `quit`).
 7. Progress. Current phase, completed phases, a rolling log tail and a store
    path counter. The install cannot be cancelled here.
 8. Failure. The error, the log path and an offer to start a root shell. The

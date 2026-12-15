@@ -66,6 +66,8 @@ def write_report(engine, staging, host, clone):
             "home_filesystem", settings.home_filesystem
         ),
         "home_encrypt": settings.extras.get("home_encrypt", settings.home_encrypt),
+        "home_key_source": settings.extras.get("home_key_source") or "none",
+        "home_root_key_added": bool(settings.extras.get("home_root_key_added")),
         "home_mapper": settings.extras.get("home_mapper") or None,
         "home_parent_uuid": settings.extras.get("home_parent_uuid") or None,
         "home_uuid": settings.extras.get("home_uuid")

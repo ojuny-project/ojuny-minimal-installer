@@ -21,7 +21,7 @@ nix flake check
 | `disk-candidates` | Existing partitions are valid targets; mounted, small, USB, removable and live disks are skipped |
 | `build-limits` | Build parallelism is capped from RAM and CPU count and passed to `nixos-install` |
 | `settings` | Validation and JSON round-trip, including the home mode and devices |
-| `home` | Plain and LUKS reformat/existing sequences, safety rules, normalization, open/close ordering and the report |
+| `home` | Plain and LUKS reformat/existing sequences, root-shared passphrases, root key addition, normalization, open/close ordering and the report |
 | `iso-size` | The online ISO stays under 1.6 GB and prints its size |
 | `discovery-iso-size` | The discovery ISO stays under 1.6 GB and prints its size |
 | `discovery-config` | The discovery ISO enables the cache service and uses it as the only substituter |
@@ -53,6 +53,8 @@ attaches a blank `/dev/vdb`; an existing case attaches a prepared ext4
 passphrase is `ojuny-home-test`. The matching fixtures are
 `packages.ojuny-minimal-iso-test-home-reformat` and
 `packages.ojuny-minimal-iso-test-home-existing`, plus their `-luks` variants.
+The `-root-luks` fixtures set an encrypted root with the shared passphrase
+`ojuny-root-test` and no separate home passphrase.
 
 The script then checks that the installed fstab mounts `/home` from the second
 disk, that existing mode keeps the original filesystem UUID, and that
@@ -106,9 +108,17 @@ Set `ISO=/path/to.iso` to reuse a built image, `TUI_TIMEOUT` and
 10. Confirm the primary directory is `/home/<user>`, mode `0700`, owner
     `1000:100`, even when the existing filesystem held one differently named
     directory.
-11. Repeat with LUKS2 root and with BIOS firmware.
-12. Install a second template by URL to prove template neutrality.
-13. Confirm `~/repos/nix-flake` is a git repository with one commit.
-14. Confirm `~/ojuny-install.log` and `~/install-report.json` exist, and that
-    the report records `home_encrypt`, `home_mapper`, `home_parent_uuid` and
-    `home_uuid` without the passphrase.
+11. Enable `Encrypt root`, then repeat `Home drive = reformat` with
+    `Encrypt home = yes` and leave `Home passphrase` empty. Confirm the Disk
+    screen says the root passphrase is used and the installed system unlocks
+    both root and home with the same passphrase.
+12. With encrypted root and an existing LUKS home created with a different
+    passphrase, supply that home passphrase on the Disk screen. Confirm the
+    install opens it and adds the root passphrase as an additional key.
+13. Repeat with BIOS firmware.
+14. Install a second template by URL to prove template neutrality.
+15. Confirm `~/repos/nix-flake` is a git repository with one commit.
+16. Confirm `~/ojuny-install.log` and `~/install-report.json` exist, and that
+    the report records `home_encrypt`, `home_key_source`,
+    `home_root_key_added`, `home_mapper`, `home_parent_uuid` and `home_uuid`
+    without either passphrase.

@@ -289,7 +289,8 @@ def validate(settings, firmware_available=None):
     _require(
         problems,
         "disk",
-        not settings.home_encrypt or len(settings.home_passphrase or "") >= 8,
+        not (settings.home_encrypt and not settings.encrypt)
+        or len(settings.home_passphrase or "") >= 8,
         "home encryption passphrase must be at least 8 characters",
         "home_passphrase",
     )

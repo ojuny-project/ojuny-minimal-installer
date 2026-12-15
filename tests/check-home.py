@@ -105,18 +105,20 @@ class Patch:
         self.originals = []
         self.calls = []
         self.inputs = []
+        self.on_run = None
 
     def set(self, owner, name, value):
         self.originals.append((owner, name, getattr(owner, name)))
         setattr(owner, name, value)
 
-    def apply(self, live=None, mounted=None, blkid="ext4", uuids=None):
+    def apply(self, live=None, mounted=None, blkid="ext4", uuids=None, on_run=None):
         if callable(blkid):
             detected = blkid
         elif isinstance(blkid, dict):
             detected = lambda device: blkid.get(device, "unknown")
         else:
             detected = lambda device: blkid
+        self.on_run = on_run
         self.set(preflight, "block_report", lambda: report())
         self.set(preflight, "live_medium_disks", lambda: set(live or []))
         self.set(preflight, "is_mounted", lambda path: path in set(mounted or []))
@@ -129,6 +131,8 @@ class Patch:
     def run(self, command, input_text=None):
         self.calls.append(list(command))
         self.inputs.append(input_text)
+        if self.on_run is not None:
+            self.on_run(list(command), input_text)
         return ""
 
     def restore(self):
@@ -184,6 +188,9 @@ def check_validation():
         check("encrypted reformat with a passphrase is valid",
               home.validate(base(home_encrypt=True,
                                  home_passphrase="password12")) is True)
+        check("encrypted root shares its passphrase with reformat home",
+              home.validate(base(encrypt=True, passphrase="rootpass12",
+                                 home_encrypt=True, home_passphrase="")) is True)
 
         existing = base(home_mode="existing", home_disk="", home_partition="/dev/vdc1")
         check("a supported existing partition is valid", home.validate(existing) is True)
@@ -209,6 +216,11 @@ def check_validation():
               home.validate(base(home_mode="existing", home_disk="",
                                  home_partition="/dev/vdc2",
                                  home_passphrase="secret")) is True)
+        check("existing LUKS with encrypted root uses the root passphrase",
+              home.validate(base(home_mode="existing", home_disk="",
+                                 home_partition="/dev/vdc2",
+                                 encrypt=True, passphrase="rootpass12",
+                                 home_passphrase="")) is True)
 
         disk.blkid = lambda device: "vfat"
         expect_error("an unsupported existing filesystem is refused",
@@ -310,6 +322,45 @@ def check_reformat_encrypted(target):
 
 
 @with_target
+def check_reformat_encrypted_root(target):
+    patch = Patch().apply(
+        uuids={
+            "/dev/vdb1": "luks-parent-uuid",
+            home.MAPPER_PATH: "inner-fs-uuid",
+        }
+    )
+    try:
+        value = base(
+            encrypt=True,
+            passphrase="rootpass12",
+            home_encrypt=True,
+            home_passphrase="otherpass12",
+        )
+        home.prepare(value, None)
+        expected = [
+            ["sgdisk", "--zap-all", "/dev/vdb"],
+            ["sgdisk", "--new=1:0:0", "--typecode=1:8300", "/dev/vdb"],
+            ["partprobe", "/dev/vdb"],
+            ["udevadm", "settle"],
+            ["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode",
+             "--key-file", "-", "/dev/vdb1"],
+            ["cryptsetup", "open", "--key-file", "-", "/dev/vdb1", "crypthome"],
+            ["mkfs.ext4", "-F", "-L", "ojuny-home", "/dev/mapper/crypthome"],
+            ["mount", "-t", "ext4", "/dev/mapper/crypthome", str(target / "home")],
+        ]
+        check("root-shared reformat command sequence",
+              patch.calls == expected, patch.calls)
+        check("root-shared reformat uses the root passphrase",
+              patch.inputs[4] == "rootpass12" and patch.inputs[5] == "rootpass12",
+              patch.inputs)
+        check("root-shared reformat records the key source",
+              value.extras.get("home_key_source") == "root"
+              and value.extras.get("home_root_key_added") is False, value.extras)
+    finally:
+        patch.restore()
+
+
+@with_target
 def check_existing(target):
     patch = Patch().apply(blkid="xfs")
     try:
@@ -360,6 +411,103 @@ def check_existing_luks(target):
         check("existing LUKS records the inner filesystem and UUID",
               value.extras.get("home_filesystem") == "btrfs"
               and value.extras.get("home_uuid") == "inner-fs-uuid", value.extras)
+    finally:
+        patch.restore()
+
+
+@with_target
+def check_existing_luks_root(target):
+    for label, home_secret in (("empty", ""), ("equal", "rootpass12")):
+        patch = Patch().apply(
+            blkid={
+                "/dev/vdc2": "crypto_LUKS",
+                home.MAPPER_PATH: "ext4",
+            },
+            uuids={
+                "/dev/vdc2": "luks-parent-uuid",
+                home.MAPPER_PATH: "inner-fs-uuid",
+            },
+        )
+        try:
+            value = base(
+                home_mode="existing",
+                home_disk="",
+                home_partition="/dev/vdc2",
+                encrypt=True,
+                passphrase="rootpass12",
+                home_passphrase=home_secret,
+            )
+            home.prepare(value, None)
+            expected = [
+                ["cryptsetup", "open", "--key-file", "-", "/dev/vdc2", "crypthome"],
+                ["mount", "-t", "ext4", "/dev/mapper/crypthome", str(target / "home")],
+            ]
+            check("existing LUKS {} root opens with root".format(label),
+                  patch.calls == expected, patch.calls)
+            check("existing LUKS {} root receives the root passphrase".format(label),
+                  patch.inputs == ["rootpass12", None], patch.inputs)
+            check("existing LUKS {} root does not add a key".format(label),
+                  value.extras.get("home_key_source") == "root"
+                  and value.extras.get("home_root_key_added") is False, value.extras)
+        finally:
+            patch.restore()
+
+
+@with_target
+def check_existing_luks_root_different(target):
+    observed = {}
+
+    def inspect(command, input_text):
+        if command[:2] == ["cryptsetup", "luksAddKey"]:
+            key_path = command[-1]
+            observed["path"] = key_path
+            observed["exists"] = os.path.exists(key_path)
+            observed["mode"] = os.stat(key_path).st_mode & 0o777
+            with open(key_path, encoding="utf-8") as handle:
+                observed["content"] = handle.read()
+
+    patch = Patch().apply(
+        blkid={
+            "/dev/vdc2": "crypto_LUKS",
+            home.MAPPER_PATH: "ext4",
+        },
+        uuids={
+            "/dev/vdc2": "luks-parent-uuid",
+            home.MAPPER_PATH: "inner-fs-uuid",
+        },
+        on_run=inspect,
+    )
+    try:
+        value = base(
+            home_mode="existing",
+            home_disk="",
+            home_partition="/dev/vdc2",
+            encrypt=True,
+            passphrase="rootpass12",
+            home_passphrase="homepass12",
+        )
+        home.prepare(value, None)
+        add_key = patch.calls[1]
+        check("existing LUKS different passphrase opens then adds the root key",
+              patch.calls[:2] == [
+                  ["cryptsetup", "open", "--key-file", "-", "/dev/vdc2", "crypthome"],
+                  ["cryptsetup", "luksAddKey", "--batch-mode", "--key-file", "-",
+                   "/dev/vdc2", add_key[-1]],
+              ], patch.calls)
+        check("luksAddKey uses the home passphrase on stdin",
+              patch.inputs[:2] == ["homepass12", "homepass12"], patch.inputs)
+        check("the root key file is mode 0600 and holds the root passphrase",
+              observed.get("exists") is True
+              and observed.get("mode") == 0o600
+              and observed.get("content") == "rootpass12", observed)
+        check("the temporary root key file is deleted",
+              "path" in observed and not os.path.exists(observed["path"]), observed)
+        check("mount happens after the key is added",
+              patch.calls[2] == ["mount", "-t", "ext4", "/dev/mapper/crypthome",
+                                 str(target / "home")], patch.calls)
+        check("adding the root key is recorded",
+              value.extras.get("home_key_source") == "home"
+              and value.extras.get("home_root_key_added") is True, value.extras)
     finally:
         patch.restore()
 
@@ -462,11 +610,14 @@ def check_unmount_encrypted():
 
 def check_report():
     value = base(home_mode="existing", home_disk="",
-                 home_partition="/dev/vdc2", home_passphrase="secret")
+                 home_partition="/dev/vdc2", home_passphrase="secret",
+                 encrypt=True, passphrase="rootsecret")
     value.extras.update(
         {
             "home_filesystem": "btrfs",
             "home_encrypt": True,
+            "home_key_source": "home",
+            "home_root_key_added": True,
             "home_mapper": home.MAPPER_PATH,
             "home_parent_uuid": "luks-parent-uuid",
             "home_uuid": "inner-fs-uuid",
@@ -500,7 +651,11 @@ def check_report():
               report.get("home_filesystem") == "btrfs"
               and report.get("home_uuid") == "inner-fs-uuid"
               and report.get("home_inner_uuid") == "inner-fs-uuid", report)
-        check("report never contains the passphrase", "secret" not in text, text)
+        check("report records the home key source and root key flag",
+              report.get("home_key_source") == "home"
+              and report.get("home_root_key_added") is True, report)
+        check("report never contains either passphrase",
+              "secret" not in text and "rootsecret" not in text, text)
     finally:
         paths.INSTALL_REPORT = original_report
         template.output = original_output
@@ -514,8 +669,11 @@ def main():
     check_formats()
     check_reformat()
     check_reformat_encrypted()
+    check_reformat_encrypted_root()
     check_existing()
     check_existing_luks()
+    check_existing_luks_root()
+    check_existing_luks_root_different()
     check_normalize()
     check_unmount()
     check_unmount_encrypted()

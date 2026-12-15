@@ -26,10 +26,14 @@ timestamped line to `/tmp/ojuny-install.log`, which is copied to
 3. Partitioning and formatting. See `docs/disk-layout.md`.
 4. Preparing the home filesystem. `home.prepare` reformats the selected whole
    disk or mounts the selected existing partition at `/mnt/home`. Encrypted
-   reformat runs `cryptsetup luksFormat` and `cryptsetup open` with the home
-   passphrase on standard input, formats `/dev/mapper/crypthome`, and mounts the
-   mapper. An existing `crypto_LUKS` partition is opened the same way and its
-   inner filesystem is detected. Plain existing partitions mount directly and
+   reformat runs `cryptsetup luksFormat` and `cryptsetup open`, formats
+   `/dev/mapper/crypthome`, and mounts the mapper. With encrypted root the
+   reformat uses the root passphrase; with plain root it uses the home
+   passphrase. An existing `crypto_LUKS` partition is opened and its inner
+   filesystem is detected. With encrypted root, an empty home passphrase uses
+   the root passphrase; a different passphrase opens the partition and then adds
+   the root passphrase with `cryptsetup luksAddKey`, using a temporary mode-0600
+   key file deleted immediately. Plain existing partitions mount directly and
    need no passphrase.
    `home.normalize` then ignores `lost+found` and hidden directories, keeps or
    renames the single real user directory, creates `/home/<user>` when empty,
@@ -50,8 +54,9 @@ timestamped line to `/tmp/ojuny-install.log`, which is copied to
    `nixos-install`, so the copy keeps that history. The optional origin and
    credential helper are set, the settings GUI config is written, the home tree
    is handed to the user, and the log and report are copied. The report records
-   the home mode, disk, partition, inner filesystem, encryption flag, mapper,
-   parent LUKS UUID and inner filesystem UUID. It never records the passphrase.
+   the home mode, disk, partition, inner filesystem, encryption flag, key source
+   (`root`, `home` or `none`), whether the root key was added, mapper, parent
+   LUKS UUID and inner filesystem UUID. It never records either passphrase.
    When a template branch is set, the installed repository is renamed with
    `git branch -M`. With an origin URL it also gets `remote.origin.fetch`,
    `branch.<name>.remote` and `branch.<name>.merge` for that branch.
