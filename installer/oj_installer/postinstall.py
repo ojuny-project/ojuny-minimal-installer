@@ -30,12 +30,8 @@ def write_gui_config(home, clone, host, shell):
     os.makedirs(config_dir, exist_ok=True)
     payload = {
         "flake_path": clone,
-        "terminal_command": "ghostty -e {} -c".format(shell),
-        "rebuild_command": (
-            'sudo echo "starting rebuild"; sudo nixos-rebuild switch --flake {}#{} '
-            '|& nom; echo "finished build, press any button to close the window"; '
-            "read -n 1"
-        ).format(clone, host),
+        "terminal_command": "ghostty -e {} -c".format(shell or "bash"),
+        "rebuild_command": "sudo ojuny rebuild",
         "reload_dms_on_rebuild": True,
     }
     with open(os.path.join(config_dir, "config.json"), "w", encoding="utf-8") as handle:

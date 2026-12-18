@@ -195,10 +195,15 @@ def acquire(settings, reporter):
 def detect_shell(staging):
     found = flake_structure.find_modules(staging, "users")
     if not found:
-        return "zsh"
+        return "bash"
     text = Path(found[0]).read_text(encoding="utf-8")
     match = re.search(r'shell\s*=\s*pkgs\.([A-Za-z0-9_-]+)\s*;', text)
-    return match.group(1) if match else "zsh"
+    if not match:
+        return "bash"
+    shell = match.group(1)
+    if shell in ("bash", "bash-interactive"):
+        return "bash"
+    return shell
 
 
 def uses_home_manager(staging):
