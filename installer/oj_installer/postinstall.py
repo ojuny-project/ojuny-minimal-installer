@@ -25,20 +25,6 @@ def chown_tree(path, uid, gid):
             os.lchown(os.path.join(current, name), uid, gid)
 
 
-def write_gui_config(home, clone, host, shell):
-    config_dir = os.path.join(home, ".config", "nix-settings-gui")
-    os.makedirs(config_dir, exist_ok=True)
-    payload = {
-        "flake_path": clone,
-        "terminal_command": "ghostty -e {} -c".format(shell or "bash"),
-        "rebuild_command": "sudo ojuny rebuild",
-        "reload_dms_on_rebuild": True,
-    }
-    with open(os.path.join(config_dir, "config.json"), "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2)
-        handle.write("\n")
-
-
 def write_report(engine, staging, host, clone):
     settings = engine.settings
     try:
@@ -107,7 +93,10 @@ def finish(engine, staging, host):
     template.setup_branch(clone, settings)
 
     shell = template.detect_shell(clone)
-    write_gui_config(home, "/home/{}/{}".format(settings.username, settings.clone_relative), host, shell)
+    runtime_clone = "/home/{}/{}".format(settings.username, settings.clone_relative)
+    template.seed_home(
+        staging, home, runtime_clone, settings.username, host, shell, engine
+    )
     write_report(engine, staging, host, clone)
 
     uid, gid = lookup_ids(settings.username)

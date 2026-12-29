@@ -36,6 +36,32 @@ def capture(settings):
     return prepared, calls
 
 
+def capture_seed(available):
+    calls = []
+    original_available = template.helper_available
+    original_run = template.run_template_app
+    template.helper_available = lambda staging, name: (
+        available and name == "seed-home"
+    )
+    template.run_template_app = lambda staging, name, arguments: calls.append(
+        (staging, name, list(arguments))
+    )
+    try:
+        ran = template.seed_home(
+            "/staging",
+            "/mnt/home/user",
+            "/home/user/repos/nix-flake",
+            "user",
+            "ojuny",
+            "zsh",
+            Reporter(),
+        )
+    finally:
+        template.helper_available = original_available
+        template.run_template_app = original_run
+    return ran, calls
+
+
 def main():
     # INVENTORY: template.7.4
     # INVENTORY: template.7.9
@@ -63,6 +89,25 @@ def main():
               "--template" in arguments
               and arguments[arguments.index("--template") + 1] == str(paths.LIVE_TEMPLATE),
               arguments)
+
+    ran, calls = capture_seed(False)
+    check("a template without seed-home is left alone", ran is False)
+    check("no seed-home app means no call", calls == [], calls)
+
+    ran, calls = capture_seed(True)
+    check("a template with seed-home runs it", ran is True)
+    check("seed-home runs once", len(calls) == 1, calls)
+    if calls:
+        check("seed-home runs from the staged flake",
+              calls[0][:2] == ("/staging", "seed-home"), calls)
+        check("seed-home receives the contract arguments",
+              calls[0][2] == [
+                  "--home", "/mnt/home/user",
+                  "--flake-path", "/home/user/repos/nix-flake",
+                  "--username", "user",
+                  "--hostname", "ojuny",
+                  "--shell", "zsh",
+              ], calls[0][2])
 
     if FAILURES:
         for failure in FAILURES:

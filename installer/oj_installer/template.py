@@ -70,6 +70,30 @@ def run_template_app(staging, name, arguments):
     return run(["nix", "run", "{}#{}".format(staging, name), "--"] + arguments)
 
 
+def seed_home(staging, home, flake_path, username, hostname, shell, reporter):
+    """Run the template's optional seed-home application for the installed user."""
+    if not helper_available(staging, "seed-home"):
+        return False
+    reporter.log("running the template seed-home application")
+    run_template_app(
+        staging,
+        "seed-home",
+        [
+            "--home",
+            str(home),
+            "--flake-path",
+            flake_path,
+            "--username",
+            username,
+            "--hostname",
+            hostname,
+            "--shell",
+            shell or "bash",
+        ],
+    )
+    return True
+
+
 def template_revision():
     try:
         return paths.LIVE_TEMPLATE_REVISION.read_text(encoding="utf-8").strip() or "unknown"

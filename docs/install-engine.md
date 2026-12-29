@@ -52,8 +52,11 @@ timestamped line to `/tmp/ojuny-install.log`, which is copied to
 7. Finishing the configuration. The staging tree is copied to
    `/mnt/home/<user>/repos/nix-flake`; it was already committed to git before
    `nixos-install`, so the copy keeps that history. The optional origin and
-   credential helper are set, the settings GUI config is written, the home tree
-   is handed to the user, and the log and report are copied. The report records
+   credential helper are set. When the template exposes a `seed-home`
+   application, the engine runs it with the target home path, the runtime
+   flake path, the account, hostname and shell so the template can seed user
+   files; a template without `seed-home` gets no seed step. The home tree is
+   then handed to the user, and the log and report are copied. The report records
    the home mode, disk, partition, inner filesystem, encryption flag, key source
    (`root`, `home` or `none`), whether the root key was added, mapper, parent
    LUKS UUID and inner filesystem UUID. It never records either passphrase.
@@ -92,7 +95,7 @@ as a settings page.
 
 ## Template applications
 
-The staged template may expose applications under two fixed names. The engine
+The staged template may expose applications under these fixed names. The engine
 checks `apps.<system>.<name>` and then `packages.<system>.<name>` and runs the
 match with `nix run <staging>#<name> -- <arguments>`. The script or binary
 behind the name is the template's choice; only the application name is the
@@ -102,9 +105,11 @@ contract.
 | --- | --- | --- |
 | `prepare-repo` | `--root`, `--template`, `--username`, `--fullname`, `--hashed-password`, `--shell`, `--hostname`, `--state-version`, `--clone-relative`, `--timezone`, `--locale`, `--keymap`, `--force`, `--non-interactive` | the installer writes the configuration, users and host modules |
 | `regenerate-hardware` | `--root`, `--target-root`, `--firmware`, `--boot-device`, `--extra-boot-config` | `nixos-generate-config` and the installer's hardware module |
+| `seed-home` | `--home`, `--flake-path`, `--username`, `--hostname`, `--shell` | no seed step; the installer writes no settings GUI configuration |
 
 The embedded template and a template URL use the same lookup. A template that
-ships no such application gets the generic path.
+ships no `prepare-repo` or `regenerate-hardware` gets the generic path; a
+template without `seed-home` gets no seed step.
 
 ## Generated bootloader rules
 

@@ -213,8 +213,14 @@ in
           conv=sparse status=none
         debugfs -R "cat /home/user/.config/nix-settings-gui/config.json" \
           "$TMPDIR/root.ext4" >"$TMPDIR/gui.json" 2>/dev/null
-        grep -q '"flake_path"' "$TMPDIR/gui.json"
-        grep -q '"terminal_command"' "$TMPDIR/gui.json"
+        if [ -s "$TMPDIR/gui.json" ]; then
+          echo "unexpected installer-written gui config in the minimal template install" >&2
+          exit 1
+        fi
+        if grep -q '"reload_dms_on_rebuild"' "$TMPDIR/gui.json"; then
+          echo "desktop reload key leaked into the installed gui config" >&2
+          exit 1
+        fi
         touch $out
       '';
 }
