@@ -44,6 +44,70 @@ def output(command):
     return run(command).strip()
 
 
+def command_output(command):
+    result = subprocess.run(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    if result.returncode != 0:
+        return ""
+    return result.stdout.strip()
+
+
+def device_uuid(device):
+    if not device or device.startswith("none"):
+        return ""
+    source = device.split("[", 1)[0]
+    return command_output(["blkid", "-c", "/dev/null", "-s", "UUID", "-o", "value", source])
+
+
+def normalize_hardware(hardware, target_root):
+    if not target_root or os.path.abspath(target_root) == "/":
+        return hardware
+    for mount in re.findall(r'fileSystems\."([^"]+)"\s*=\s*\{', hardware):
+        mount_path = target_root if mount == "/" else os.path.join(target_root, mount.lstrip("/"))
+        source = command_output(["findmnt", "-n", "-o", "SOURCE", "--target", mount_path])
+        uuid = device_uuid(source)
+        if not uuid:
+            continue
+        pattern = r'(fileSystems\."' + re.escape(mount) + r'"\s*=\s*\{[^}]*?device\s*=\s*")[^"]+(")'
+        hardware = re.sub(
+            pattern,
+            lambda match: match.group(1) + "/dev/disk/by-uuid/" + uuid + match.group(2),
+            hardware,
+            count=1,
+            flags=re.DOTALL,
+        )
+
+    swaps = []
+    try:
+        with open("/proc/swaps", encoding="utf-8") as handle:
+            next(handle, None)
+            for line in handle:
+                device = line.split()[0]
+                if not device.startswith("/dev/") or device.startswith("/dev/zram"):
+                    continue
+                uuid = device_uuid(device)
+                if uuid and uuid not in swaps:
+                    swaps.append(uuid)
+    except OSError:
+        pass
+    if swaps:
+        swap_block = "  swapDevices = [\n" + "\n".join(
+            '    { device = "/dev/disk/by-uuid/{}"; }'.format(uuid) for uuid in swaps
+        ) + "\n  ];"
+        hardware = re.sub(
+            r"  swapDevices\s*=\s*\[.*?\];",
+            swap_block,
+            hardware,
+            count=1,
+            flags=re.DOTALL,
+        )
+    return hardware
+
+
 def root_is_btrfs(hardware):
     return re.search(
         r'fileSystems\."/"\s*=\s*\{[^}]*fsType\s*=\s*"btrfs"',
@@ -99,6 +163,7 @@ def generate_hardware(root):
     if not hardware.exists():
         raise HardwareError("nixos-generate-config did not write a hardware configuration")
     text = hardware.read_text(encoding="utf-8")
+    text = normalize_hardware(text, str(root))
     for name in ("configuration.nix", "hardware-configuration.nix"):
         leftover = Path(root) / "etc/nixos" / name
         if leftover.exists():
@@ -107,13 +172,21 @@ def generate_hardware(root):
 
 
 def open_crypt_devices():
-    report = json.loads(output(["lsblk", "-J", "-o", "NAME,TYPE,UUID"]))
+    report = json.loads(output(["lsblk", "-J", "-o", "NAME,TYPE,UUID,PKNAME"]))
     devices = {}
 
     def walk(node, parent_uuid=None):
         if node.get("type") == "crypt":
             name = node.get("name")
-            uuid = parent_uuid or node.get("uuid")
+            pkname = node.get("pkname") or ""
+            direct = (
+                command_output(
+                    ["blkid", "-c", "/dev/null", "-s", "UUID", "-o", "value", "/dev/" + pkname]
+                )
+                if pkname
+                else ""
+            )
+            uuid = direct or parent_uuid or node.get("uuid")
             if name and uuid:
                 devices[name] = uuid
         for child in node.get("children") or []:
