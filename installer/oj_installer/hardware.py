@@ -96,7 +96,7 @@ def normalize_hardware(hardware, target_root):
         pass
     if swaps:
         swap_block = "  swapDevices = [\n" + "\n".join(
-            '    { device = "/dev/disk/by-uuid/{}"; }'.format(uuid) for uuid in swaps
+            '    {{ device = "/dev/disk/by-uuid/{}"; }}'.format(uuid) for uuid in swaps
         ) + "\n  ];"
         hardware = re.sub(
             r"  swapDevices\s*=\s*\[.*?\];",
