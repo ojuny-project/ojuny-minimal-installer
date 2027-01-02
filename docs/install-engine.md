@@ -46,9 +46,15 @@ timestamped line to `/tmp/ojuny-install.log`, which is copied to
    the `system-hardware` and `system-bootloader` modules, LUKS device lines are
    keyed by the encrypted parent UUID, the facter report is written, and the
    host imports module is updated.
-6. Installing the system. `nixos-install --no-root-passwd --root /mnt --flake
-   <staging>#<host>` streamed line by line. The progress screen counts
-   completed phases and displays store activity.
+6. Installing the system. Before `nixos-install`, the engine creates
+   `/mnt/run` and links `/mnt/run/current-system` to
+   `/nix/var/nix/profiles/system`. `nixos-install --no-root-passwd --root /mnt
+   --flake <staging>#<host>` runs streamed line by line with the target profile
+   bin at `/nix/var/nix/profiles/system/sw/bin` appended to `PATH`. The
+   bootloader step runs commands inside the installed system chroot, and that
+   directory is the target profile, so the step works even when the template
+   uses a different nixpkgs revision than the live ISO. The progress screen
+   counts completed phases and displays store activity.
 7. Finishing the configuration. The staging tree is copied to
    `/mnt/home/<user>/repos/nix-flake`; it was already committed to git before
    `nixos-install`, so the copy keeps that history. The optional origin and

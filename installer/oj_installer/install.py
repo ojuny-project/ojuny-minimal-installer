@@ -4,6 +4,7 @@ Phases are sequential and every phase is logged. On failure the engine stops at
 the phase, keeps the target mounted and raises; the UI offers a shell.
 """
 
+import os
 import re
 import subprocess
 import time
@@ -29,6 +30,30 @@ class InstallError(Exception):
 
 
 GIB = 1024**3
+
+TARGET_PROFILE_BIN = "/nix/var/nix/profiles/system/sw/bin"
+
+
+def nixos_install_env():
+    """PATH with the target profile visible inside the nixos-install chroot."""
+    env = dict(os.environ)
+    parts = [part for part in env.get("PATH", "").split(":") if part]
+    if TARGET_PROFILE_BIN not in parts:
+        parts.append(TARGET_PROFILE_BIN)
+    env["PATH"] = ":".join(parts)
+    return env
+
+
+def prepare_target_run(target):
+    """Create the target /run and its current-system link before nixos-install."""
+    run_dir = os.path.join(str(target), "run")
+    os.makedirs(run_dir, exist_ok=True)
+    link = os.path.join(run_dir, "current-system")
+    if os.path.lexists(link):
+        if os.path.isdir(link) and not os.path.islink(link):
+            return
+        os.unlink(link)
+    os.symlink("/nix/var/nix/profiles/system", link)
 
 
 def build_limits(memory=None, cpus=None):
@@ -181,12 +206,14 @@ class Engine:
             "cores",
             str(cores),
         ]
+        prepare_target_run(paths.TARGET)
         process = subprocess.Popen(
             command,
-            stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             bufsize=1,
+            stdout=subprocess.PIPE,
+            env=nixos_install_env(),
         )
         tail = []
         items = 0

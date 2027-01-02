@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Build parallelism is capped from memory and CPU count."""
 
+import os
 import sys
+import tempfile
 
 from oj_installer import install, settings
 
@@ -88,17 +90,29 @@ def check_command():
 
     def fake_popen(command, **kwargs):
         captured["command"] = command
+        captured["env"] = kwargs.get("env")
         return FakeProcess()
+
+    original_prepare = install.prepare_target_run
+
+    def fake_prepare(target):
+        captured["target"] = target
 
     install.subprocess.Popen = fake_popen
     install.build_limits = lambda memory, cpus: (1, 2)
+    install.prepare_target_run = fake_prepare
     try:
         install.Engine(settings.Settings(), Reporter()).nixos_install("/staging", "ojuny")
     finally:
         install.subprocess.Popen = original_popen
         install.build_limits = original_limits
+        install.prepare_target_run = original_prepare
 
     command = captured.get("command", [])
+    env = captured.get("env") or {}
+    path = env.get("PATH", "").split(":")
+    check("target profile bin is on PATH", "/nix/var/nix/profiles/system/sw/bin" in path, path)
+    check("target /run is prepared", captured.get("target") is not None, captured)
     # INVENTORY: engine.5.7
     # INVENTORY: checks.12.4
     check("max-jobs is passed", option_value(command, "max-jobs") == "1", command)
@@ -109,9 +123,24 @@ def check_command():
           option_value(command, "build-dir") == "/nix/var/nix/builds", command)
 
 
+def check_target_run():
+    with tempfile.TemporaryDirectory() as target:
+        install.prepare_target_run(target)
+        run_dir = os.path.join(target, "run")
+        link = os.path.join(run_dir, "current-system")
+        check("run dir is created", os.path.isdir(run_dir), run_dir)
+        check(
+            "current-system links to the target profile",
+            os.path.islink(link)
+            and os.readlink(link) == "/nix/var/nix/profiles/system",
+            link,
+        )
+
+
 def main():
     check_table()
     check_command()
+    check_target_run()
     if FAILURES:
         for failure in FAILURES:
             print(failure, file=sys.stderr)
